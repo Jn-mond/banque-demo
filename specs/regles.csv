@@ -1,0 +1,23 @@
+regle;libelle;lot;statut
+SOC-RG-01;Une seule journée ouverte;1;a_faire
+SOC-RG-02;La date suivante est calculée, jamais saisie;1;a_faire
+SOC-RG-03;Fermer deux fois ne fait rien de plus;1;a_faire
+SOC-RG-04;Fermeture et ouverture ensemble;1;a_faire
+SOC-RG-05;Pas de fermeture tant qu'un traitement manque;1;a_faire
+SOC-RG-06;Date comptable d'une opération;1;a_faire
+SOC-RG-07;Un calendrier sans trou;1;en_cours
+SOC-RG-08;Un calendrier assez long;1;a_faire
+SOC-RG-09;Le passé du calendrier ne change pas;1;a_faire
+SOC-RG-10;Un paramètre a une date d'effet;1;a_faire
+SOC-RG-11;Une valeur en vigueur ne change plus;1;a_faire
+SOC-RG-12;Un paramètre respecte son type et ses bornes;1;a_faire
+SOC-RG-13;Une référence unique;1;a_faire
+SOC-RG-14;Une demande rejouée n'a pas de second effet;1;a_faire
+SOC-RG-15;Un fichier complet ou refusé;1;a_faire
+SOC-RG-16;Une version de contrat connue;1;a_faire
+SOC-RG-17;Un envoi pris une seule fois, dans l'ordre;1;a_faire
+SOC-RG-18;Deux personnes pour une action sensible;1;a_faire
+SOC-RG-19;Tout traitement laisse une trace;1;a_faire
+SOC-RG-20;Une trace ne s'efface pas;1;a_faire
+SOC-RG-21;Montants exacts;1;a_faire
+SOC-RG-22;Un seul arrondi par défaut;1;a_faire

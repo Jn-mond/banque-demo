@@ -1,0 +1,4 @@
+# Outils de test du socle (mêmes versions que VirementSepa)
+pytest==9.1.1
+behave==1.3.3
+ruff==0.17.8

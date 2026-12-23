@@ -1,0 +1,91 @@
+"""Les noms et les préfixes respectent la norme, et le contrôle voit chaque écart."""
+
+import pytest
+
+import normes
+
+pytestmark = pytest.mark.technique("Normes communes, spécification du socle, section 12")
+
+REGISTRE = normes.lire_registre()
+SOURCES = sorted([*normes.RACINE.glob("src/**/*.cbl"), *normes.RACINE.glob("src/**/*.sqb"),
+                  *normes.RACINE.glob("tests/cobol/*.cbl")])
+COPIES = sorted(normes.RACINE.glob("src/copy/*"))
+
+
+def source(*lignes: str) -> str:
+    return "\n".join("       " + ligne for ligne in lignes)
+
+
+def test_le_registre_est_conforme():
+    assert normes.ecarts_registre(REGISTRE) == []
+
+
+def test_le_registre_liste_toutes_les_copies_du_depot():
+    assert {c.stem for c in COPIES} == {ligne["copie"] for ligne in REGISTRE if ligne["depot"] == "BanqueDemo"}
+
+
+@pytest.mark.parametrize("chemin", COPIES, ids=lambda c: c.name)
+def test_copies(chemin):
+    assert normes.ecarts_forme(chemin) + normes.ecarts_copie(chemin.stem, chemin.read_text(), REGISTRE) == []
+
+
+@pytest.mark.parametrize("chemin", SOURCES, ids=lambda c: c.name)
+def test_programmes(chemin):
+    assert normes.ecarts_forme(chemin) + normes.ecarts_programme(chemin.stem, chemin.read_text(), REGISTRE) == []
+
+
+def test_un_composant_appele_a_son_propre_objet():
+    objets = [c.stem[2:] for c in SOURCES if c.stem[:2] in ("PG", "SP", "DA")]
+    assert len(objets) == len(set(objets))
+
+
+def test_un_prefixe_partage_est_vu():
+    double = [*REGISTRE, {"copie": "CPSOCXXX", "prefixe": "SDAT", "depot": "BanqueDemo"}]
+    assert normes.ecarts_registre(double) == ["SDAT : partagé par CPSOCDAT, CPSOCXXX"]
+
+
+def test_une_copie_au_mauvais_prefixe_est_vue():
+    copie = source("01  SDAT-PARMS.", "    05 VDT-DATE   PIC X(8).")
+    assert normes.ecarts_copie("CPSOCDAT", copie, REGISTRE) == ["CPSOCDAT, VDT-DATE : préfixe différent du registre"]
+    assert normes.ecarts_copie("CPSOCXXX", copie, REGISTRE) == ["CPSOCXXX : absente du registre"]
+
+
+@pytest.mark.parametrize(("programme", "section", "donnee", "ecart"), [
+    ("SPSOCXXX", "LOCAL-STORAGE", "01  W-ZONE  PIC X.", "préfixe inattendu en LOCAL-STORAGE"),
+    ("PGSOCXXX", "WORKING-STORAGE", "01  L-ZONE  PIC X.", "préfixe inattendu en WORKING-STORAGE"),
+    ("PGSOCXXX", "WORKING-STORAGE", "01  SDAT-ZONE  PIC X.", "préfixe d'une copie"),
+    ("PGSOCXXX", "WORKING-STORAGE", "01  H-ZONE  PIC X.", "préfixe inattendu en WORKING-STORAGE"),
+    ("PGSOCXXX", "LINKAGE", "01  ZONE  PIC X.", "préfixe inattendu en LINKAGE"),
+    ("SPSOCXXX", "WORKING-STORAGE", "01  W-ZONE  PIC X.", "variable en WORKING-STORAGE d'un sous-programme"),
+    ("PGSOCXXX", "WORKING-STORAGE", "01  W-T PIC X OCCURS 2 INDEXED BY W-I.", "un indice commence par IX-"),
+])
+def test_chaque_ecart_de_prefixe_est_vu(programme, section, donnee, ecart):
+    texte = source("DATA DIVISION.", f"{section} SECTION.", donnee, "PROCEDURE DIVISION.")
+    ecarts = normes.ecarts_programme(programme, texte, REGISTRE)
+    assert len(ecarts) == 1 and ecart in ecarts[0]
+
+
+def test_une_local_storage_de_programme_principal_est_vue():
+    texte = source("DATA DIVISION.", "LOCAL-STORAGE SECTION.", "01  L-ZONE  PIC X.", "PROCEDURE DIVISION.")
+    assert len(normes.ecarts_programme("PGSOCXXX", texte, REGISTRE)) == 1
+
+
+def test_les_variables_hotes_portent_h():
+    texte = source("DATA DIVISION.", "LOCAL-STORAGE SECTION.", "    EXEC SQL BEGIN DECLARE SECTION END-EXEC.",
+                   "01  H-BON  PIC X.", "01  L-FAUX  PIC X.", "    EXEC SQL END DECLARE SECTION END-EXEC.",
+                   "01  L-BON  PIC X.", "PROCEDURE DIVISION.")
+    assert normes.ecarts_programme("DASOCXXX", texte, REGISTRE) == [
+        "DASOCXXX, L-FAUX : préfixe inattendu en LOCAL-STORAGE"]
+
+
+@pytest.mark.parametrize(("nom", "contenu", "ecart"), [
+    ("SOCDATE.cbl", b"       PROGRAM-ID. SOCDATE.\n", "nom hors norme"),
+    ("SPSOCXXX.cbl", b"       PROGRAM-ID. SPSOCYYY.\n", "PROGRAM-ID"),
+    ("CPSOCXXX.cpy", b"      * " + b"X" * 65 + b"\n", "plus de 72 colonnes"),
+    ("CPSOCXXX.cpy", "      * é\n".encode(), "non ASCII"),
+    ("CPSOCXXX.cpy", b"      * X\r\n", "fin de ligne Windows"),
+])
+def test_chaque_ecart_de_forme_est_vu(tmp_path, nom, contenu, ecart):
+    (tmp_path / nom).write_bytes(contenu)
+    ecarts = normes.ecarts_forme(tmp_path / nom)
+    assert len(ecarts) == 1 and ecart in ecarts[0]

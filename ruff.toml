@@ -1,0 +1,7 @@
+# Contrôle du code Python (make lint). Mêmes règles que VirementSepa.
+line-length = 120
+target-version = "py312"
+src = ["tools", "tests/python"]
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP"]
