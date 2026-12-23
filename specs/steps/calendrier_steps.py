@@ -1,25 +1,14 @@
-import os
-import subprocess
-from datetime import datetime
 from functools import cache
-from pathlib import Path
 
 from behave import then, when
 
-RACINE = Path(__file__).resolve().parents[2]
+from pilote import aaaammjj, lancer
 
 
 @cache
 def reponses() -> dict[str, str]:
     """Réponse de SPSOCFET pour chaque jour de 2001 à 2100, dans l'ordre."""
-    sortie = subprocess.run([RACINE / "build/PGSOCPIL"], capture_output=True, text=True, check=True,
-                            env={**os.environ, "COB_LIBRARY_PATH": str(RACINE / "build")}).stdout
-    return {ligne[2:10]: ligne[14] for ligne in sortie.splitlines() if ligne[0] == "F"}
-
-
-def aaaammjj(texte: str) -> str:
-    return datetime.strptime(texte, "%d/%m/%Y").strftime("%Y%m%d")
-
+    return {ligne[2:10]: ligne[14] for ligne in lancer("PGSOCPIL") if ligne[0] == "F"}
 
 @when("on interroge le calendrier normal pour le {jour}")
 def interroger(context, jour):

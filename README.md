@@ -2,7 +2,7 @@
 
 Banque de démonstration en COBOL, construite périmètre par périmètre. Toutes les données sont synthétiques.
 
-**État : cadrage validé le 23/12/2026.** La spécification du socle est validée le 23/12/2026. Db2 est essayé avec Visual COBOL ; GnuCOBOL avec Db2 reste à essayer. Conception du socle validée. Construction en cours : étape 1 sur 7, dates et fermetures de T2.
+**État : cadrage validé le 23/12/2026.** La spécification du socle est validée le 23/12/2026. Db2 est essayé avec Visual COBOL ; GnuCOBOL avec Db2 reste à essayer. Conception du socle validée. Construction en cours : étape 2 sur 7, règles du socle sans base de données.
 
 | Document | Contenu |
 | --- | --- |
@@ -19,7 +19,7 @@ Les textes de référence de l'EPC, du CFONB, de SWIFT et de l'ISO ne sont pas d
 | Où | Commande | Ce qu'elle fait |
 | --- | --- | --- |
 | Linux ou WSL, GnuCOBOL 3.1.2 | `make ci` | Compile en mode IBM strict, lance tous les tests, met à jour la [matrice de traçabilité](docs/tracabilite.md) |
-| Windows, Visual COBOL 11 | `powershell -ExecutionPolicy Bypass -File tools\visualcobol.ps1` | Compile le même source en dialecte Enterprise COBOL, lance les tests COBOL et compare les réponses au calcul de référence |
+| Windows, Visual COBOL 11 | `powershell -ExecutionPolicy Bypass -File tools\visualcobol.ps1` | Compile le même source en dialecte Enterprise COBOL, lance les tests COBOL et les tests Python |
 
 `make ci` demande les outils de `requirements-dev.txt`. Pour les prendre dans un environnement Python : `make ci PYTHON=chemin/vers/python`.
 Le préfixe de chaque copie est inscrit dans [docs/PREFIXES.csv](docs/PREFIXES.csv).

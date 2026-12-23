@@ -120,3 +120,15 @@ def ecarts_forme(chemin: Path) -> list[str]:
         if not identifiant or identifiant[1] != nom:
             ecarts.append(f"{nom} : PROGRAM-ID différent du nom du fichier")
     return ecarts
+
+
+def comptes_rendus(copie: str) -> list[str]:
+    """Valeurs des niveaux 88 du compte rendu (zone dont le nom finit par -RC)."""
+    codes, dans_le_compte_rendu = [], False
+    for phrase in phrases(copie):
+        donnee = DONNEE.fullmatch(phrase)
+        if donnee and donnee[1] != "88":
+            dans_le_compte_rendu = donnee[2].endswith("-RC")
+        elif donnee and dans_le_compte_rendu:
+            codes += re.findall(r"\b\d\d\b", donnee[3])
+    return codes

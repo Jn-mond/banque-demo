@@ -1,0 +1,96 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. SPSOCCLO.
+      *----------------------------------------------------------------*
+      * SOCLE - LA JOURNEE PEUT-ELLE FERMER ?
+      * REGLES  : SOC-RG-01, 02 ET 03 UNE SEULE DATE, JAMAIS SAUTEE,
+      *                     FERMER DEUX FOIS NE FAIT RIEN DE PLUS
+      *           SOC-RG-05 AUCUN TRAITEMENT ATTENDU NE MANQUE
+      *           SOC-RG-08 CALENDRIER ASSEZ LONG, SINON ALERTE
+      *           SOC-RG-17 LE DERNIER ENVOI JOURNEE EST ECRIT
+      * SOURCES : DECISIONS DU PROJET D-05, D-06, D-07 ET D-16
+      *----------------------------------------------------------------*
+       DATA DIVISION.
+       LOCAL-STORAGE SECTION.
+       01  L-JOUR-SUIVANTE          PIC S9(9) COMP.
+       01  L-JOURS-COUVERTS         PIC S9(9) COMP.
+       COPY CPSOCDAT.
+       LINKAGE SECTION.
+       COPY CPSOCCLO.
+       PROCEDURE DIVISION USING SCLO-PARMS.
+       0000-PRINCIPAL.
+           SET SCLO-OK TO TRUE
+           EVALUATE TRUE
+              WHEN SCLO-SITUER
+                 PERFORM 1000-SITUER
+              WHEN SCLO-CONCLURE
+                 PERFORM 2000-CONCLURE
+              WHEN OTHER
+                 SET SCLO-APPEL-KO TO TRUE
+           END-EVALUATE
+           PERFORM 9000-DONNER-LE-CODE
+           GOBACK.
+
+       1000-SITUER.
+           MOVE SCLO-DATE-DEMANDEE TO SDAT-DATE
+           CALL 'SPSOCDAT' USING SDAT-PARMS
+           EVALUATE TRUE
+              WHEN NOT SDAT-OK
+                 SET SCLO-DATE-KO TO TRUE
+              WHEN SCLO-BANQUE-OUVERTE
+                 AND SCLO-DATE-DEMANDEE = SCLO-DATE-OUVERTE
+                 CONTINUE
+              WHEN SCLO-DEJA-PARMI-FERMEES
+                 SET SCLO-DEJA-FERMEE TO TRUE
+              WHEN SCLO-BANQUE-OUVERTE
+                 SET SCLO-AUTRE-DATE TO TRUE
+              WHEN OTHER
+                 SET SCLO-AUCUNE-JOURNEE TO TRUE
+           END-EVALUATE.
+
+       2000-CONCLURE.
+           EVALUATE TRUE
+              WHEN NOT SCLO-BANQUE-OUVERTE
+              WHEN SCLO-DATE-DEMANDEE NOT = SCLO-DATE-OUVERTE
+              WHEN SCLO-JOURS-MINI < 1
+                 SET SCLO-APPEL-KO TO TRUE
+              WHEN SCLO-NB-MANQUANTS NOT = 0
+                 SET SCLO-TRAITEMENT-MANQUANT TO TRUE
+              WHEN NOT SCLO-ENVOI-ECRIT
+                 SET SCLO-ENVOI-NON-ECRIT TO TRUE
+              WHEN SCLO-DATE-SUIVANTE = SPACES
+                 SET SCLO-SANS-JOUR-SUIVANT TO TRUE
+              WHEN SCLO-DATE-SUIVANTE NOT > SCLO-DATE-OUVERTE
+              WHEN SCLO-FIN-CALENDRIER < SCLO-DATE-SUIVANTE
+                 SET SCLO-APPEL-KO TO TRUE
+              WHEN OTHER
+                 PERFORM 2100-MESURER-LE-CALENDRIER
+           END-EVALUATE.
+
+       2100-MESURER-LE-CALENDRIER.
+           MOVE SCLO-DATE-SUIVANTE TO SDAT-DATE
+           CALL 'SPSOCDAT' USING SDAT-PARMS
+           IF SDAT-OK
+              MOVE SDAT-JOUR TO L-JOUR-SUIVANTE
+              MOVE SCLO-FIN-CALENDRIER TO SDAT-DATE
+              CALL 'SPSOCDAT' USING SDAT-PARMS
+           END-IF
+           IF SDAT-OK
+              SUBTRACT L-JOUR-SUIVANTE FROM SDAT-JOUR
+                 GIVING L-JOURS-COUVERTS
+              IF L-JOURS-COUVERTS < SCLO-JOURS-MINI
+                 SET SCLO-CALENDRIER-COURT TO TRUE
+              END-IF
+           ELSE
+              SET SCLO-APPEL-KO TO TRUE
+           END-IF.
+
+       9000-DONNER-LE-CODE.
+           EVALUATE TRUE
+              WHEN SCLO-OK
+              WHEN SCLO-DEJA-FERMEE
+                 SET SCLO-CODE-NORMAL TO TRUE
+              WHEN SCLO-CALENDRIER-COURT
+                 SET SCLO-CODE-ALERTE TO TRUE
+              WHEN OTHER
+                 SET SCLO-CODE-REFUS TO TRUE
+           END-EVALUATE.

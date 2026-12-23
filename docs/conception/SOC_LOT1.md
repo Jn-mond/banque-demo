@@ -139,7 +139,7 @@ Compilés en mode strict par GnuCOBOL et par Visual COBOL, sans avertissement.
 | --- | --- | --- |
 | `SPSOCDAT` | Une date est réelle ; numéro de jour. Repris de `SPVIRDAT` | Toutes celles qui lisent une date |
 | `SPSOCFET` | Dit si T2 est normalement ouvert à une date | RG-07 |
-| `SPSOCCLO` | Décide : fermer, déjà fait, ou refuser | RG-01, 02, 03, 05, 08 |
+| `SPSOCCLO` | Décide : fermer, déjà fait, ou refuser | RG-01, 02, 03, 05, 08, 17 |
 | `SPSOCSEN` | Contrôle une action : date d'effet, agents, contenu | RG-09, 11, 18 |
 | `SPSOCTYP` | Contrôle une valeur selon son type et ses bornes | RG-12 |
 | `SPSOCCTR` | Contrôle l'en-tête, la version, l'ordre des enregistrements et la fin d'un fichier | RG-15, 16 |
@@ -147,6 +147,16 @@ Compilés en mode strict par GnuCOBOL et par Visual COBOL, sans avertissement.
 
 `SPSOCMNT` reçoit un résultat à dix décimales, `PIC S9(13)V9(10) COMP-3`. Ces 23 chiffres demandent l'option `ARITH(EXTEND)` d'Enterprise COBOL sur z/OS. Le mode strict de GnuCOBOL accepte la zone, mais refuse un nombre de plus de 18 chiffres écrit dans le code.
 
+Précisions fixées à l'étape 2 de la construction :
+
+- **Écriture d'une valeur de paramètre** : une seule forme admise, cadrée à gauche. Nombre : `30` ou `-5`, 13 chiffres au plus, sans zéro inutile. Montant : `12.50`, avec un point et toujours deux décimales. Date : `AAAAMMJJ`. Toute autre écriture (`030`, `12,5`, `+3`) est refusée : aucune n'est interprétée.
+- Un nombre, un montant ou une date sans minimum ou sans maximum est une définition fausse : la valeur est refusée.
+- `SPSOCCTR` est appelé pour chaque enregistrement. Un fichier refusé le reste, même si la suite est correcte.
+- Mettre fin à un traitement attendu est permis à partir de la journée ouverte, comprise.
+- Les 400 jours de SOC-RG-08 se comptent à partir de la journée qui s'ouvre.
+- Un code agent a exactement six caractères, lettres majuscules ou chiffres : `agt001` et `AGT001` ne peuvent pas passer pour deux personnes.
+- Un compteur contrôlé au maximum est décimal (`COMP-3`). En binaire (`COMP`), le dépassement dépend de l'option `TRUNC` du compilateur : un test l'a montré.
+- Un compte rendu refusé a un numéro unique dans tout le socle : le motif gardé dans `TBSOCREJ` se comprend sans connaître le programme.
 ### Accès aux données, avec SQL
 
 | Nom | Fonctions |

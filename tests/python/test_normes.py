@@ -89,3 +89,8 @@ def test_chaque_ecart_de_forme_est_vu(tmp_path, nom, contenu, ecart):
     (tmp_path / nom).write_bytes(contenu)
     ecarts = normes.ecarts_forme(tmp_path / nom)
     assert len(ecarts) == 1 and ecart in ecarts[0]
+
+
+def test_un_compte_rendu_a_un_numero_unique():
+    codes = [code for copie in COPIES for code in normes.comptes_rendus(copie.read_text()) if code != "00"]
+    assert len(codes) > 40 and sorted({c for c in codes if codes.count(c) > 1}) == []

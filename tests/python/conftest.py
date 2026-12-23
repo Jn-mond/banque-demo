@@ -1,10 +1,10 @@
 import csv
-import os
-import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+
+from pilote import lancer
 
 RACINE = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RACINE / "tools"))
@@ -38,13 +38,8 @@ def pytest_collection_modifyitems(items):
 
 @pytest.fixture(scope="session")
 def lignes_du_pilote() -> dict[str, list[list[str]]]:
-    """Réponses des modules, par type de ligne (D ou F). PILOTE_SORTIE remplace l'exécution."""
-    if sortie := os.environ.get("PILOTE_SORTIE"):
-        texte = Path(sortie).read_text(encoding="ascii")
-    else:
-        texte = subprocess.run([RACINE / "build/PGSOCPIL"], capture_output=True, text=True, check=True,
-                               env={**os.environ, "COB_LIBRARY_PATH": str(RACINE / "build")}).stdout
+    """Réponses de PGSOCPIL, par type de ligne (D ou F)."""
     lignes: dict[str, list[list[str]]] = {"D": [], "F": []}
-    for ligne in texte.splitlines():
+    for ligne in lancer("PGSOCPIL"):
         lignes[ligne[0]].append(ligne[2:].split(" "))
     return lignes

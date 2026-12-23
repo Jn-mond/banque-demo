@@ -1,6 +1,13 @@
 copie;prefixe;depot
+CPSOCCLO;SCLO;BanqueDemo
+CPSOCCTR;SCTR;BanqueDemo
 CPSOCDAT;SDAT;BanqueDemo
+CPSOCEFI;SEFI;BanqueDemo
+CPSOCETE;SETE;BanqueDemo
 CPSOCFET;SFET;BanqueDemo
+CPSOCMNT;SMNT;BanqueDemo
+CPSOCSEN;SSEN;BanqueDemo
+CPSOCTYP;STYP;BanqueDemo
 CPVIRBIC;VBC;VirementSepa
 CPVIRCAL;CAL,VIRCAL;VirementSepa
 CPVIRCAR;VCR;VirementSepa
