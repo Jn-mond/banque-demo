@@ -1,0 +1,26 @@
+# Documents de tiers (EPC, CFONB, SWIFT, ISO) : droits réservés.
+# Ils restent sur le poste et ne sont jamais versionnés.
+*.pdf
+*.xlsx
+*.docx
+iban-registry*.txt
+
+# Secrets et directives locales
+*.dir
+.env
+
+# Fichiers produits
+*.bnd
+*.exe
+*.exp
+*.idy
+*.int
+*.lib
+*.log
+*.obj
+build/
+
+# Outils
+.bob/
+.vs/
+__pycache__/
