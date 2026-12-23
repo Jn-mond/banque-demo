@@ -1,0 +1,362 @@
+# Conception — Socle (`SOC`), lot 1
+
+- Statut : **validée le 23/12/2026**
+- Du 23/12/2026, pour la [spécification](../specs/SOC_LOT1.md) 1.1
+- Ce document ne contient pas de code. Il fixe les tables, les programmes, les fichiers et les tests
+
+## 1. Vue d'ensemble
+
+```
+ SOCDEM (demande d'un agent) ──► PGSOCACT ──┐
+                                            ├──► base Db2, schéma SOC ──► PGSOCEMI ──► JOURNEE
+ SOCPRM (date à fermer) ───────► PGSOCFER ──┘                                      └─► CALENDRIER
+```
+
+| Programme | Rôle | Quand |
+| --- | --- | --- |
+| `PGSOCACT` | Reçoit une action sensible ou sa validation, et l'applique si elle est validée | À la demande |
+| `PGSOCFER` | Ferme la journée et ouvre la suivante. **C'est le programme témoin** | Chaque soir |
+| `PGSOCEMI` | Écrit les fichiers `JOURNEE` et `CALENDRIER` à partir de la base | Après chacun des deux autres |
+
+La base est mise à jour par un programme, et les fichiers sont écrits par un autre. Une panne entre les deux ne perd donc rien : relancer `PGSOCEMI` réécrit les mêmes fichiers.
+
+## 2. Décisions de conception
+
+| N° | Décision | Pourquoi |
+| --- | --- | --- |
+| C-01 | La journée ouverte tient dans une table d'**une seule ligne**. Les journées fermées s'ajoutent dans une autre | Deux journées ouvertes deviennent impossibles, même par erreur de programme |
+| C-02 | Fermer commence par verrouiller cette ligne. Enregistrer une opération la verrouille aussi, en partage | Aucune opération ne peut se glisser dans une journée qui ferme |
+| C-03 | SQL **statique**. Le compte d'exécution a le droit d'exécuter nos modules, et aucun droit direct sur les tables | Ce que nos modules ne savent pas faire est impossible, par exemple effacer une trace. Même principe sur z/OS |
+| C-04 | Des déclencheurs refusent les cas interdits | Seconde barrière, qui vaut aussi pour le propriétaire des tables |
+| C-05 | Un fichier `SOCDEM` contient **une seule** action | Elle est acceptée ou refusée en entier. Pas de fichier à moitié pris |
+| C-06 | Un envoi refusé n'est pas compté comme pris : son numéro reste attendu | L'émetteur corrige et renvoie le même numéro |
+| C-07 | Le contenu d'un envoi est reconnu par une empreinte SHA-256, calculée par Db2 | Reconnaître un même numéro avec un autre contenu, sans garder deux fois le fichier |
+| C-08 | La numérotation des références se fait dans la même transaction que l'opération | Un doublon est impossible, et une transaction annulée n'a jamais montré son numéro |
+| C-09 | Base en ISO 8859-15 | Un caractère, une position (essai du 23/12/2026) |
+| C-10 | Attente maximale d'un verrou : 30 secondes, réglée dans la base | Sur Db2 LUW, l'attente est illimitée par défaut |
+| C-11 | Tout script nomme sa base et vérifie qu'il y est, avant le premier ordre | Pendant les essais, des tables ont été créées par erreur dans la base par défaut du poste. Elles ont été retirées |
+| C-12 | Un traitement note son début en retenant la date ouverte, en partage | Il est vu par la fermeture, ou il reçoit la date suivante. Il ne peut pas passer entre les deux |
+| C-13 | Un nouvel envoi n'est créé que si le précédent du même contrat a été écrit | Sinon un numéro manquerait, et tous les lecteurs s'arrêteraient |
+
+## 3. Noms
+
+La norme type (2) + application (3) + objet (3) est étendue à la base. **Quatre types s'ajoutent** :
+
+| Type | Composant |
+| --- | --- |
+| `DA` | Sous-programme d'accès aux données : le seul à contenir du SQL. Terme déjà employé dans ton projet `C:\CBS` |
+| `TB` | Table |
+| `TR` | Déclencheur |
+| `SQ` | Séquence |
+
+- Contraintes : `CK`, `FK` ou `UQ`, puis `SOC`, les deux premières lettres de la table et un chiffre.
+- Colonnes : les trois lettres de l'objet, comme `CAL_DATE` dans `TBSOCCAL`. La variable hôte ajoute `H-` : `H-CAL-DATE`.
+- Une copie porte les six caractères du composant qu'elle sert. Deux composants appelés n'ont donc jamais les mêmes six caractères : `SPSOCxxx` et `DASOCxxx` ne partagent aucun objet.
+- Préfixe des données d'une copie : la première lettre de l'application et l'objet. `CPSOCCAL` donne `SCAL-`. Il est unique dans la banque, car `VirementSepa` emploie déjà `CAL-`, `PRM-` et `REJ-`.
+
+## 4. Tables
+
+Schéma `SOC`. Toutes les colonnes sont obligatoires, sauf mention « facultatif ». Les heures sont des `TIMESTAMP` et ne décident d'aucune règle. Avant la première ouverture, une date comptable obligatoire vaut `0001-01-01`.
+
+### Journée et calendrier
+
+| Table | Colonnes | Contrôles de la base |
+| --- | --- | --- |
+| `TBSOCCOU` journée ouverte | `COU_CLE CHAR(1)` clé, `COU_DATE DATE`, `COU_PASSAGE BIGINT` | `COU_CLE` vaut toujours `1`. La date existe au calendrier |
+| `TBSOCJOU` journées fermées | `JOU_DATE DATE` clé, `JOU_SUIVANTE DATE`, `JOU_PASSAGE BIGINT`, `JOU_HEURE` | La suivante est après la date. Le passage existe |
+| `TBSOCCAL` calendrier | `CAL_DATE DATE` clé, `CAL_OUVRE CHAR(1)` | `O` ou `N` |
+
+L'état d'une journée n'est pas une colonne : il est donné par la table où elle se trouve. Il ne peut donc pas se contredire.
+
+### Paramètres et traitements attendus
+
+| Table | Colonnes | Contrôles de la base |
+| --- | --- | --- |
+| `TBSOCPAR` définition | `PAR_CODE CHAR(16)` clé, `PAR_TYPE CHAR(1)`, `PAR_MINI VARCHAR(50)` facultatif, `PAR_MAXI VARCHAR(50)` facultatif | Type `N` nombre entier, `M` montant, `D` date, `T` texte |
+| `TBSOCLIS` valeurs admises d'un texte | `LIS_CODE CHAR(16)`, `LIS_VALEUR VARCHAR(50)`, clé sur les deux | Le paramètre existe |
+| `TBSOCVAL` valeurs datées | `VAL_CODE CHAR(16)`, `VAL_EFFET DATE`, clé sur les deux, `VAL_VALEUR VARCHAR(50)`, `VAL_ACTION CHAR(21)` | Le paramètre et l'action existent |
+| `TBSOCATT` traitements attendus | `ATT_TRAIT CHAR(8)`, `ATT_DEBUT DATE`, clé sur les deux, `ATT_FIN DATE` facultatif, `ATT_ACTION CHAR(21)` | La fin n'est pas avant le début |
+
+Les **définitions** de paramètres arrivent par un script de livraison, avec le programme qui les utilise. Les **valeurs** arrivent par une action validée par deux personnes. Le lot 1 a un seul paramètre : `CAL-JOURS-MINI`, nombre entier de 366 à 3650, valeur 400.
+
+### Traces
+
+| Table | Colonnes | Contrôles de la base |
+| --- | --- | --- |
+| `TBSOCPAS` début d'un passage | `PAS_NUMERO BIGINT` clé, `PAS_TRAIT CHAR(8)`, `PAS_VERSION CHAR(11)`, `PAS_DATE DATE` facultatif avant la première ouverture, `PAS_HEURE` | Numéro donné par la séquence `SQSOCPAS` |
+| `TBSOCFIN` fin d'un passage | `FIN_NUMERO BIGINT` clé, `FIN_HEURE`, `FIN_CODE SMALLINT`, `FIN_LUS BIGINT`, `FIN_ECRITS BIGINT` | Le début existe. Code 0, 4, 12 ou 16 |
+
+### Actions sensibles
+
+| Table | Colonnes | Contrôles de la base |
+| --- | --- | --- |
+| `TBSOCACT` demande | `ACT_REF CHAR(21)` clé, `ACT_TYPE CHAR(3)`, `ACT_AGENT CHAR(6)`, `ACT_CLE VARCHAR(35)`, `ACT_PASSAGE BIGINT` | Type `CAL`, `PAR`, `ATT` ou `OUV`. Agent et clé uniques ensemble |
+| `TBSOCDET` détail | `DET_REF CHAR(21)`, `DET_LIGNE INTEGER`, clé sur les deux, `DET_SENS CHAR(1)`, `DET_OBJET CHAR(16)`, `DET_DATE DATE`, `DET_VALEUR VARCHAR(50)` | La demande existe. Sens `A` ajouter ou `X` annuler |
+| `TBSOCDEC` validation | `DEC_REF CHAR(21)` clé, `DEC_DEMANDEUR CHAR(6)`, `DEC_VALIDEUR CHAR(6)`, `DEC_CLE VARCHAR(35)`, `DEC_PASSAGE BIGINT` | **Le valideur diffère du demandeur**, et le demandeur est bien celui de la demande. Valideur et clé uniques ensemble |
+| `TBSOCREJ` refus | `REJ_PASSAGE BIGINT` clé, `REJ_AGENT CHAR(6)`, `REJ_CLE VARCHAR(35)`, `REJ_MOTIF CHAR(2)` | Le passage existe |
+
+### Services communs
+
+| Table | Colonnes | Contrôles de la base |
+| --- | --- | --- |
+| `TBSOCCPT` compteur de références | `CPT_PERIMETRE CHAR(3)`, `CPT_DATE DATE`, clé sur les deux, `CPT_DERNIER BIGINT` | De 1 à 9 999 999 999 |
+| `TBSOCENV` envois | `ENV_CONTRAT CHAR(10)`, `ENV_EMETTEUR CHAR(3)`, `ENV_NUMERO INTEGER`, clé sur les trois, `ENV_DATE DATE`, `ENV_EMPREINTE CHAR(64)` facultatif pour un envoi émis par `SOC`, `ENV_PASSAGE BIGINT` | Numéro de 1 à 999 999 999 |
+| `TBSOCECR` envois écrits | `ECR_CONTRAT CHAR(10)`, `ECR_NUMERO INTEGER`, clé sur les deux, `ECR_PASSAGE BIGINT` | Le passage existe |
+| `TBSOCVER` version de la base | `VER_NUMERO INTEGER` clé, `VER_SCRIPT CHAR(40)`, `VER_HEURE` | — |
+
+### Déclencheurs
+
+| Tables | Ce qui est refusé | Code Db2 |
+| --- | --- | --- |
+| `PAS`, `FIN`, `ACT`, `DET`, `DEC`, `REJ`, `JOU`, `ENV`, `ECR` | Toute modification, tout effacement | 75001 |
+| `CAL` | Effacer un jour. Ajouter ou modifier un jour qui ne suit pas la journée ouverte | 75002 |
+| `VAL` | Modifier. Ajouter ou annuler une valeur dont la date d'effet ne suit pas la journée ouverte | 75002 |
+| `ATT` | Effacer. Ajouter un traitement dont le début ne suit pas la journée ouverte. Modifier autre chose que la fin, ou poser une fin antérieure à la journée ouverte | 75002 |
+| `COU` | Effacer. Reculer, sauter un jour ouvrable, choisir un jour non ouvrable, avancer sans avoir inscrit la fermeture | 75003 |
+
+Avant la première ouverture, il n'y a pas de journée ouverte : les refus 75002 ne s'appliquent pas, sauf l'interdiction d'effacer.
+
+Annuler une valeur future efface sa ligne dans `TBSOCVAL`. La demande et sa validation restent dans les tables d'actions : c'est la trace demandée par SOC-RG-11.
+
+## 5. Droits
+
+| Compte | Droits | Usage |
+| --- | --- | --- |
+| Propriétaire | Tables, déclencheurs, modules | Livraison seulement |
+| Exécution (`SOCEXE`) | Connexion, et exécution des modules `SOC` | Tous les traitements |
+
+Aucun droit n'est laissé à tout le monde (`PUBLIC`) sur la base ni sur le schéma. Un test lit le catalogue de Db2 et échoue si `SOCEXE` a un droit direct sur une table, ou si un déclencheur manque.
+
+**Limites.** Un administrateur de Db2 peut toujours retirer un déclencheur : cela se détecte, mais ne s'empêche pas. Sur ton poste, les traitements tournent sous `jnmon`, qui est administrateur : seule la seconde barrière agit alors. Les tests prennent l'identité de `SOCEXE` pour vérifier la première.
+
+## 6. Sous-programmes
+
+### Règles, sans SQL
+
+Compilés en mode strict par GnuCOBOL et par Visual COBOL, sans avertissement.
+
+| Nom | Rôle | Règles |
+| --- | --- | --- |
+| `SPSOCDAT` | Une date est réelle ; numéro de jour. Repris de `SPVIRDAT` | Toutes celles qui lisent une date |
+| `SPSOCFET` | Dit si T2 est normalement ouvert à une date | RG-07 |
+| `SPSOCCLO` | Décide : fermer, déjà fait, ou refuser | RG-01, 02, 03, 05, 08 |
+| `SPSOCSEN` | Contrôle une action : date d'effet, agents, contenu | RG-09, 11, 18 |
+| `SPSOCTYP` | Contrôle une valeur selon son type et ses bornes | RG-12 |
+| `SPSOCCTR` | Contrôle l'en-tête, la version, l'ordre des enregistrements et la fin d'un fichier | RG-15, 16 |
+| `SPSOCMNT` | Additionne deux montants, arrondit un calcul | RG-21, 22 |
+
+`SPSOCMNT` reçoit un résultat à dix décimales, `PIC S9(13)V9(10) COMP-3`. Ces 23 chiffres demandent l'option `ARITH(EXTEND)` d'Enterprise COBOL sur z/OS. Le mode strict de GnuCOBOL accepte la zone, mais refuse un nombre de plus de 18 chiffres écrit dans le code.
+
+### Accès aux données, avec SQL
+
+| Nom | Fonctions |
+| --- | --- |
+| `DASOCCNX` | Se connecter, vérifier la base et sa version, valider, annuler, se déconnecter |
+| `DASOCPAS` | Écrire le début en retenant la date ouverte, écrire la fin, donner les traitements attendus qui manquent |
+| `DASOCJOU` | Lire la date, la **retenir** en partage pour une opération, la verrouiller pour fermer, avancer, première ouverture |
+| `DASOCCAL` | Lire un jour, chercher l'ouvrable suivant ou précédent, donner le dernier jour connu, poser un jour |
+| `DASOCPAR` | Lire une définition, lire la valeur en vigueur, ajouter ou annuler une valeur |
+| `DASOCATT` | Ajouter un traitement attendu, y mettre fin |
+| `DASOCACT` | Enregistrer et relire une demande, enregistrer une validation ou un refus |
+| `DASOCREF` | Donner la référence suivante |
+| `DASOCENV` | Donner le dernier numéro, relire et enregistrer un envoi, noter qu'il est écrit, calculer l'empreinte |
+
+Règles communes à ces modules :
+
+1. Un module ne décide rien. Il rend un compte rendu : `00` fait, `04` aucune ligne, `08` doublon, `12` erreur. Le programme choisit la suite.
+2. Seul `DASOCCNX` valide ou annule. Un module n'est jamais relancé seul.
+3. Le code SQL et l'état SQL d'une erreur sont rendus au programme, qui les écrit dans son compte rendu.
+
+## 7. Déroulement
+
+### `PGSOCFER`, fermeture
+
+| Étape | Action | Si elle échoue |
+| --- | --- | --- |
+| 1 | Se connecter, vérifier la version de la base | 12, sans trace possible |
+| 2 | Écrire le début du passage, **valider** | 12 |
+| 3 | Lire la date à fermer dans `SOCPRM` | 12 |
+| 4 | Verrouiller la journée ouverte | 12 après 30 secondes |
+| 5 | Date déjà fermée : écrire la fin, code 0 | — |
+| 6 | Date différente de la journée ouverte : refuser | 12 |
+| 7 | Chercher les traitements attendus qui manquent ou qui tournent encore, les nommer. Vérifier que le dernier envoi `JOURNEE` est écrit | 12 |
+| 8 | Chercher le jour ouvrable suivant | 12 |
+| 9 | Inscrire la fermeture, avancer la date, réserver le numéro d'envoi de `JOURNEE`, écrire la fin (0, ou 4 si le calendrier est trop court), **valider** | 12, tout est annulé |
+
+Après une annulation, la fin du passage est écrite dans une transaction à part, avec le code 12. Si cela échoue aussi, le début reste sans fin : c'est un échec, comme le veut SOC-RG-19.
+
+L'étape 4 précède l'étape 7. Un traitement qui a noté son début avant l'étape 4 est vu à l'étape 7. Un traitement qui démarre après attend la fin de la fermeture, puis reçoit la nouvelle date.
+
+### `PGSOCACT`, action sensible
+
+| Étape | Demande | Validation |
+| --- | --- | --- |
+| 1 | Début du passage, **valider** | Identique |
+| 2 | Contrôler tout le fichier : contrat, fin, numéro, empreinte. Déjà pris et identique : 0 | Identique |
+| 3 | Verrouiller la journée ouverte, si elle existe | Identique |
+| 4 | Clé déjà connue : même contenu, rendre la référence ; autre contenu, refuser | Identique |
+| 5 | Contrôler les règles de l'action | Contrôler à nouveau les mêmes règles, et que le valideur est une autre personne |
+| 6 | Donner une référence, enregistrer la demande et son détail | Enregistrer la validation, **appliquer** l'action |
+| 7 | Enregistrer l'envoi reçu et la fin, **valider** | De plus, réserver un numéro d'envoi `CALENDRIER` (action `CAL`) ou `JOURNEE` (action `OUV`), si le précédent est écrit |
+
+Un refus annule tout, puis inscrit le motif dans `TBSOCREJ` et la fin avec le code 12.
+
+Pour une action `CAL`, le calendrier **entier** est contrôlé après la modification et avant la validation. La première ouverture (`OUV`) demande un calendrier qui contient déjà le jour ouvrable précédent, et une valeur en vigueur pour `CAL-JOURS-MINI`. L'installation se fait donc dans l'ordre : calendrier, paramètre, traitements attendus, ouverture.
+
+### `PGSOCEMI`, écriture des fichiers
+
+Il retient la journée ouverte en partage, lit le dernier numéro d'envoi de chaque contrat et réécrit le fichier depuis la base. Il note ensuite l'envoi dans `TBSOCECR`, s'il n'y est pas déjà. Un contrat sans envoi ne produit pas de fichier. L'en-tête ne contient aucune heure : le fichier est identique à chaque relance.
+
+Le programme écrit sous un nom provisoire. Le script de lancement ne donne le nom définitif que si le code retour est 0 ou 4. Sur z/OS, `DISP=(NEW,CATLG,DELETE)` a le même effet. Si le changement de nom échoue, le script rend 12 et la chaîne s'arrête : on relance `PGSOCEMI`.
+
+## 8. Fichiers
+
+Enregistrements de longueur fixe, sans séparateur, comme dans `VirementSepa`. Une date s'écrit `AAAAMMJJ`. Une zone de réserve est à espaces, et n'est jamais contrôlée à la lecture (SOC-RG-16).
+
+### Enveloppe, commune à tous les contrats
+
+| En-tête | Position | Format |
+| --- | --- | --- |
+| Type, `0` | 1 | `X(1)` |
+| Contrat | 2 à 11 | `X(10)` |
+| Version, `01.00` | 12 à 16 | `X(5)` |
+| Émetteur | 17 à 19 | `X(3)` |
+| Date comptable, `00010101` avant la première ouverture | 20 à 27 | `9(8)` |
+| Numéro d'envoi | 28 à 36 | `9(9)` |
+| Réserve | 37 à la fin | |
+
+| Fin | Position | Format |
+| --- | --- | --- |
+| Type, `9` | 1 | `X(1)` |
+| Nombre d'enregistrements, sans l'en-tête ni la fin | 2 à 10 | `9(9)` |
+| Total des montants, signe en tête | 11 à 28 | `S9(15)V99 SIGN LEADING SEPARATE` |
+| Réserve | 29 à la fin | |
+
+### `JOURNEE` 1.0, 80 caractères, un enregistrement
+
+| Zone | Position | Format |
+| --- | --- | --- |
+| Type, `1` | 1 | `X(1)` |
+| Date comptable ouverte | 2 à 9 | `9(8)` |
+| Jour ouvrable précédent | 10 à 17 | `9(8)` |
+| Jour ouvrable suivant | 18 à 25 | `9(8)` |
+| Réserve | 26 à 80 | |
+
+### `CALENDRIER` 1.0, 80 caractères, un enregistrement par jour
+
+| Zone | Position | Format |
+| --- | --- | --- |
+| Type, `1` | 1 | `X(1)` |
+| Date | 2 à 9 | `9(8)` |
+| Ouvrable, `O` ou `N` | 10 | `X(1)` |
+| Réserve | 11 à 80 | |
+
+### `DEMANDE` 1.0, 120 caractères
+
+Un enregistrement d'action, puis ses détails. Une validation n'a pas de détail.
+
+| Action | Position | Format |
+| --- | --- | --- |
+| Type, `1` | 1 | `X(1)` |
+| Sens : `D` demande, `V` validation | 2 | `X(1)` |
+| Type d'action : `CAL`, `PAR`, `ATT`, `OUV` | 3 à 5 | `X(3)` |
+| Agent | 6 à 11 | `X(6)` |
+| Clé de demande | 12 à 46 | `X(35)` |
+| Référence validée, à espaces pour une demande | 47 à 67 | `X(21)` |
+| Réserve | 68 à 120 | |
+
+| Détail | Position | Format |
+| --- | --- | --- |
+| Type, `2` | 1 | `X(1)` |
+| Sens : `A` ajouter, `X` annuler | 2 | `X(1)` |
+| Objet : paramètre ou traitement | 3 à 18 | `X(16)` |
+| Date d'effet, ou jour du calendrier | 19 à 26 | `9(8)` |
+| Valeur | 27 à 76 | `X(50)` |
+| Réserve | 77 à 120 | |
+
+### `SOCPRM`, 80 caractères, un enregistrement
+
+Date à fermer en 1 à 8, réserve ensuite. Le lancement la recopie du dernier fichier `JOURNEE` reçu, jamais de l'horloge. Une relance garde la même.
+
+## 9. Règles, composants et tests
+
+Chaque règle a ses trois exemples en Gherkin. La colonne « En plus » liste les tests qui s'y ajoutent.
+
+| Règle | Composants | Barrière de la base | En plus |
+| --- | --- | --- | --- |
+| RG-01 | `SPSOCCLO`, `DASOCJOU` | Table d'une ligne | Ajout direct d'une deuxième ligne |
+| RG-02 | `SPSOCCLO`, `DASOCCAL` | `COU` 75003 | Sauter un jour, reculer, jour non ouvrable |
+| RG-03 | `SPSOCCLO`, `PGSOCFER`, `PGSOCEMI` | Clé de `JOU` | Dix relances de suite, fichier identique octet par octet |
+| RG-04 | `PGSOCFER`, `DASOCCNX` | Transaction | Panne provoquée après chaque ordre de l'étape 9 |
+| RG-05 | `DASOCPAS`, `DASOCATT`, `SPSOCCLO` | `ATT` 75002 | Passage en cours, passage sans fin, traitement qui démarre pendant la fermeture |
+| RG-06 | `DASOCJOU` | Verrou de `COU` | Opération et fermeture en même temps |
+| RG-07 | `SPSOCDAT`, `SPSOCFET`, `PGSOCACT` | `CAL` 75002 | Propriété : comparaison avec le calcul de `VirementSepa` de 2001 à 2100 |
+| RG-08 | `SPSOCCLO`, `DASOCPAR` | — | 399, 400 et 401 jours |
+| RG-09 | `SPSOCSEN` | `CAL` 75002 | Date dépassée entre demande et validation |
+| RG-10 | `DASOCPAR` | Clé de `VAL` | Propriété : une seule valeur à toute date |
+| RG-11 | `SPSOCSEN` | `VAL` 75002 | Annulation tracée |
+| RG-12 | `SPSOCTYP` | — | Chaque type à ses deux bornes |
+| RG-13 | `DASOCREF` | Clé et borne de `CPT` | Deux demandes en même temps ; dernier numéro |
+| RG-14 | `PGSOCACT`, `DASOCACT` | `ACT`, `DEC` uniques | Un seul caractère de différence |
+| RG-15 | `SPSOCCTR` | — | Fichier vide, coupé à chaque enregistrement, données après la fin |
+| RG-16 | `SPSOCCTR` | — | Réserve non vide |
+| RG-17 | `DASOCENV`, `PGSOCEMI` | Clés de `ENV` et de `ECR` | Même numéro, un caractère différent. Fermer sans avoir écrit l'envoi précédent : refus |
+| RG-18 | `SPSOCSEN`, `DASOCACT` | `DEC` | Validation directe par la même personne |
+| RG-19 | `DASOCPAS`, tous les `PG` | — | Processus tué en plein travail |
+| RG-20 | Droits | 75001 | Modifier et effacer chaque table de trace, avec les deux comptes |
+| RG-21 | `SPSOCMNT` | `DECIMAL(15,2)` | Propriété : somme comparée à un calcul exact en Python |
+| RG-22 | `SPSOCMNT` | — | Propriété : arrondi comparé à Python, positifs et négatifs |
+
+Pannes de la section 8 de la spécification : chacune a un test. Pour provoquer une panne à un endroit précis, les tests remplacent un module `DA` par un module de même nom qui échoue au moment voulu. Aucun code de test n'entre dans les programmes livrés.
+
+Test de durée : 60 journées de suite, une première fois autour des fêtes de fin d'année, une autre autour de Pâques.
+
+## 10. Rangement et ordre de construction
+
+```
+src/cobol   SPSOCxxx.cbl        sql/        scripts numérotés
+src/base    DASOCxxx.sqb        specs/      scénarios et liste des règles
+src/batch   PGSOCxxx.cbl        tests/      cobol et python
+src/copy    CPSOCxxx.cpy        jcl/  tools/
+```
+
+Chaque ligne est une PR, avec ses tests écrits d'abord.
+
+| Ordre | Contenu | Ce que cela prouve |
+| --- | --- | --- |
+| 1 | Rangement, contrôles automatiques, CI, `SPSOCDAT` et `SPSOCFET` | Double compilation sans avertissement |
+| 2 | Les cinq autres sous-programmes de règles | Les règles, sans base |
+| 3 | Scripts de la base, déclencheurs, droits | Les barrières. Essai de Db2 et GnuCOBOL dans la CI |
+| 4 | Modules `DA` | L'accès à la base |
+| 5 | `PGSOCACT` | Deux personnes, installation |
+| 6 | `PGSOCFER` et `PGSOCEMI` | **Le programme témoin passe toute la chaîne** |
+| 7 | Pannes, simultanéité, 60 journées, JCL | Les critères d'acceptation |
+
+Si GnuCOBOL ne fonctionne pas avec Db2 dans la CI, la voie de repli de la spécification s'applique à partir de l'étape 3.
+
+## 11. Ce qui est prouvé, ce qui ne l'est pas
+
+Essais du 23/12/2026 sur Db2 12.1.4, dans une base jetable supprimée ensuite, avec une partie des tables :
+
+| Point | Résultat |
+| --- | --- |
+| Deuxième journée ouverte | Refusée, par la clé (−803) et par la contrainte (−545) |
+| Sauter le 24/12, choisir le 25/12, effacer la journée ouverte | Refusés (75003) |
+| Passer du 24/12 au 28/12 | Accepté |
+| Modifier ou effacer un début de passage, même par le propriétaire | Refusé (75001) |
+| Modifier un jour déjà atteint | Refusé (75002) |
+| Valider sa propre demande, ou mentir sur le demandeur | Refusé (−545, −530) |
+| `SOCEXE` ajoute une trace par le module | Accepté |
+| `SOCEXE` ajoute ou efface directement, ou retire un déclencheur | Refusé (−551) |
+| Fermer pendant qu'une opération retient la date | Attente, puis annulation propre (−911) |
+| Deux fermetures en même temps | La seconde attend, puis ne trouve plus rien à fermer (+100) |
+| Arrondi depuis 23 chiffres : maximum, négatif, demi-centime, dépassement | Cinq cas justes, identiques avec GnuCOBOL strict et Visual COBOL |
+| Empreinte SHA-256 | `HASH(…, 2)` fonctionne. `HASH_SHA256` n'existe pas dans cette version |
+
+Reste à prouver pendant la construction :
+
+- GnuCOBOL exécuté avec Db2 ;
+- la date retenue au début d'un traitement (C-12) et le contrôle des envois écrits (C-13) ;
+- le retrait des droits de `PUBLIC` ;
+- les déclencheurs de `VAL`, de `ATT` et des autres tables de trace, et le lien entre `COU` et `JOU` ;
+- le SQL sur un vrai z/OS, en phase 8. IBM documente la [fonction `HASH`](https://www.ibm.com/docs/SSEPEK_12.0.0/sqlref/src/tpc/db2z_bif_hash.html) pour Db2 z/OS, mais nous ne l'y avons pas essayée.

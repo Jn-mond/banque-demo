@@ -1,7 +1,7 @@
 # Spécification — Socle (`SOC`), lot 1
 
 - Statut : **validée le 23/12/2026**, avec les quatre choix de la section 10
-- Version de la spécification : 1.0, du 23/12/2026
+- Version de la spécification : 1.1, du 23/12/2026. Les précisions de la section 16 ont été validées le même jour, avec la conception
 - Cadre : [cadrage](../CADRAGE.md), décisions D-01 à D-17 ; [méthode](../METHODE.md)
 
 ## 1. But
@@ -134,9 +134,9 @@ La banque arrêtée trois jours rattrape ses journées une par une, dans l'ordre
 
 #### SOC-RG-07 — Un calendrier sans trou
 
-- **Règle** : le calendrier contient chaque jour, une seule fois, du premier au dernier, avec la mention ouvrable ou non. Les jours non ouvrables sont les samedis, les dimanches et les fermetures de T2 : 1er janvier, Vendredi saint, lundi de Pâques, 1er mai, 25 et 26 décembre.
+- **Règle** : le calendrier contient chaque jour, une seule fois, du premier au dernier, avec la mention ouvrable ou non. Les jours non ouvrables sont les samedis, les dimanches et les fermetures de T2 : 1er janvier, Vendredi saint, lundi de Pâques, 1er mai, 25 et 26 décembre. La Banque centrale européenne peut annoncer une fermeture exceptionnelle : un jour qui s'écarte de cette liste est donc possible, mais toujours signalé.
 - **Source** : S1
-- **Si elle n'est pas respectée** : code 12, le nouveau calendrier n'est pas chargé
+- **Si elle n'est pas respectée** : jour manquant ou en double : code 12, le nouveau calendrier n'est pas chargé. Jour qui s'écarte de la liste : code 4, et l'écart est écrit dans le compte rendu lu par le valideur
 - **Exemples** :
 
 | Cas | Entrée | Résultat attendu |
@@ -147,7 +147,7 @@ La banque arrêtée trois jours rattrape ses journées une par une, dans l'ordre
 
 #### SOC-RG-08 — Un calendrier assez long
 
-- **Règle** : à l'ouverture d'une journée, le calendrier couvre au moins les 400 jours suivants. C'est plus que les 365 jours d'attente admis pour un virement à date future.
+- **Règle** : à l'ouverture d'une journée, le calendrier couvre au moins les 400 jours suivants. Ce nombre est le paramètre `CAL-JOURS-MINI`, compris entre 366 et 3 650. C'est plus que les 365 jours d'attente admis pour un virement à date future.
 - **Source** : décision du projet ; 365 jours : `VirementSepa`, RG-16
 - **Si elle n'est pas respectée** : alerte, code 4 ; la journée s'ouvre quand même
 - **Exemples** :
@@ -167,9 +167,9 @@ La banque arrêtée trois jours rattrape ses journées une par une, dans l'ordre
 
 | Cas | Entrée | Résultat attendu |
 | --- | --- | --- |
-| Normal | Journée du 23/12/2026, on change le 02/01/2027 | Accepté |
-| Limite acceptée | On change le 24/12/2026 | Accepté |
-| Première valeur refusée | On change le 23/12/2026 | Refus |
+| Normal | Journée du 23/12/2026, on ferme le lundi 04/01/2027 | Accepté, écart signalé (code 4) |
+| Limite acceptée | On ferme le 24/12/2026 | Accepté, écart signalé (code 4) |
+| Première valeur refusée | On ferme le 23/12/2026 | Refus |
 
 ### Paramètres
 
@@ -216,7 +216,7 @@ La banque arrêtée trois jours rattrape ses journées une par une, dans l'ordre
 
 #### SOC-RG-13 — Une référence unique
 
-- **Règle** : chaque opération reçoit une référence de 21 caractères : périmètre (3 lettres), date comptable (`AAAAMMJJ`), numéro d'ordre (10 chiffres, à partir de 1). Un numéro attribué ne sert plus jamais, même si l'opération est abandonnée : un trou est normal, un doublon est interdit.
+- **Règle** : chaque opération reçoit une référence de 21 caractères : périmètre (3 lettres), date comptable (`AAAAMMJJ`), numéro d'ordre (10 chiffres, à partir de 1). Un numéro attribué ne sert plus jamais, même si l'opération est abandonnée : un trou est normal, un doublon est interdit. Une référence n'est communiquée qu'une fois l'opération validée dans la base. Avant la toute première ouverture, il n'y a pas de date comptable : la référence porte `00010101`.
 - **Source** : décision du projet D-07
 - **Si elle n'est pas respectée** : code 12, aucune opération n'est enregistrée
 - **Exemples** :
@@ -274,7 +274,7 @@ Les clés sont conservées aussi longtemps que les opérations. Une clé n'expir
 
 - **Règle** : pour un contrat et un émetteur, les numéros d'envoi commencent à 1 et se suivent sans trou. Un numéro déjà pris n'a pas de second effet.
 - **Source** : décision du projet D-07
-- **Si elle n'est pas respectée** : code 12 si un numéro manque, ou si un numéro déjà pris revient avec un autre contenu
+- **Si elle n'est pas respectée** : code 12 si un numéro manque, ou si un numéro déjà pris revient avec un autre contenu. À l'émission, un nouvel envoi n'est pas créé tant que le précédent n'est pas écrit : code 12
 - **Exemples**, le dernier envoi pris étant le 7 :
 
 | Cas | Entrée | Résultat attendu |
@@ -287,7 +287,7 @@ Les clés sont conservées aussi longtemps que les opérations. Une clé n'expir
 
 #### SOC-RG-18 — Deux personnes pour une action sensible
 
-- **Règle** : une action sensible est demandée par une personne et validée par une autre. Rien ne change avant la validation. La fermeture quotidienne n'est pas une action sensible : elle est automatique et ne choisit rien.
+- **Règle** : une action sensible est demandée par une personne et validée par une autre. Rien ne change avant la validation. Au moment de la validation, toutes les règles sont contrôlées une seconde fois : une date d'effet encore future à la demande peut être dépassée entre-temps. La fermeture quotidienne n'est pas une action sensible : elle est automatique et ne choisit rien.
 - **Source** : décision du projet D-15
 - **Si elle n'est pas respectée** : refus, code 12, et le refus est tracé
 - **Exemples** :
@@ -361,7 +361,7 @@ Formats donnés en Db2 et en COBOL. Les noms des tables et des programmes sont f
 | Donnée | Format | Obligatoire | Propriétaire | Donnée personnelle |
 | --- | --- | --- | --- | --- |
 | Date comptable | `DATE` ; `PIC 9(8)` dans les fichiers | Oui | `SOC` | Non |
-| État de la journée | `CHAR(1)` : `O` ouverte, `F` fermée | Oui | `SOC` | Non |
+| État de la journée | Donné par la table où elle se trouve : ouverte ou fermées | Oui | `SOC` | Non |
 | Jour du calendrier et mention ouvrable | `DATE`, `CHAR(1)` : `O` ou `N` | Oui | `SOC` | Non |
 | Paramètre : code, date d'effet, valeur | `CHAR(16)`, `DATE`, `VARCHAR(50)` contrôlé selon le type | Oui | `SOC` | Non |
 | Traitement attendu | `CHAR(8)`, avec date d'effet et date de fin | Oui | `SOC` | Non |
@@ -440,7 +440,7 @@ Elles s'appliquent à tous les périmètres. Elles reprennent les normes de `Vir
 
 ### Reprises sans changement
 
-- Noms de composants : type (2) + application (3) + objet (3). `PG` programme principal, `SP` sous-programme, `CP` copie, `UT` test unitaire, `PS` procédure stockée Db2.
+- Noms de composants : type (2) + application (3) + objet (3). `PG` programme principal, `SP` sous-programme, `CP` copie, `UT` test unitaire, `PS` procédure stockée Db2. La conception ajoute `DA` accès aux données, `TB` table, `TR` déclencheur, `SQ` séquence.
 - Règles de maintenabilité, de robustesse et de portabilité du COBOL et du JCL.
 - Livraison : une branche courte, une PR, une CI verte, une étiquette, la recette, puis la production après approbation.
 - Aucun test sans règle ni raison technique : le contrôle automatique est repris tel quel.
@@ -545,3 +545,17 @@ Elles viennent de travaux déjà faits. Elles sont notées ici pour ne pas être
 | S5 | IBM, [SQL Reference for Cross-Platform Development](https://www.ibm.com/support/pages/sql-reference-cross-platform-development-version-7), version 7 | Portée lue : Db2 13 pour z/OS et Db2 11.5 LUW. Pas d'édition trouvée pour la 12.1 |
 | S6 | IBM Ideas, [demande DB24LUW-I-2130](https://ibm-data-and-ai.ideas.ibm.com/ideas/DB24LUW-I-2130) | Lue : à l'étude |
 | S7 | IBM, [compilateurs COBOL pris en charge](https://www.ibm.com/support/knowledgecenter/en/SSEPGG_11.5.0/com.ibm.db2.luw.apdv.gs.doc/doc/r0023470.html), Db2 11.5 | Lue |
+
+## 16. Précisions de la version 1.1
+
+La conception a montré que ces points étaient incomplets ou contradictoires.
+
+| Règle | Avant | Maintenant |
+| --- | --- | --- |
+| SOC-RG-07 | La liste des jours fermés était figée | Une fermeture exceptionnelle est possible, et signalée au valideur |
+| SOC-RG-08 | 400 jours, écrit dans la règle | Même valeur, portée par un paramètre borné |
+| SOC-RG-09 | L'exemple changeait le 02/01/2027, un samedi, sans dire en quoi | L'exemple ferme un lundi |
+| SOC-RG-13 | Rien avant la première ouverture | La référence porte `00010101` |
+| SOC-RG-17 | Rien sur l'émission | Pas de nouvel envoi tant que le précédent n'est pas écrit |
+| SOC-RG-18 | Rien sur le temps écoulé entre demande et validation | Les règles sont contrôlées deux fois |
+| Section 5 | L'état de la journée était une colonne | Il est donné par la table |
