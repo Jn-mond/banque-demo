@@ -1,0 +1,173 @@
+# Livraison : construire une fois, livrer ce qui a passé la recette.
+#
+# Déclencheur : étiquette vX.Y.Z posée sur main (docs/LIVRAISON.md).
+#
+#   construire  contrôle la version et les réglages du dépôt, puis fait
+#               l'archive du code, son empreinte et son attestation d'origine.
+#   recette     rejoue tous les tests à partir de cette archive, Db2 compris.
+#   production  attend l'approbation, puis publie la même archive.
+#
+# L'archive ne contient ni Db2 ni GnuCOBOL : ils ont leurs propres licences.
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  construire:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+      attestations: write
+    outputs:
+      archive: ${{ steps.archive.outputs.archive }}
+      empreinte: ${{ steps.archive.outputs.empreinte }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: L'étiquette doit être sur main
+        run: |
+          git fetch origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
+            || { echo "::error::$GITHUB_REF_NAME n'est pas sur main"; exit 1; }
+
+      - name: La production doit demander une approbation
+        # GitHub crée sans protection un environnement qui manque : la version
+        # serait alors publiée sans accord.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          regles=$(gh api "repos/$GITHUB_REPOSITORY/environments/production" \
+            --jq '[.protection_rules[].type] | join(" ")') || regles=
+          case " $regles " in
+            *" required_reviewers "*) ;;
+            *) echo "::error::l'environnement « production » n'existe pas ou n'a pas d'approbateur"; exit 1 ;;
+          esac
+
+      - name: Version cohérente, notes tirées du journal
+        run: |
+          mkdir livraison
+          python3 tools/livraison.py "${GITHUB_REF_NAME#v}" > livraison/notes.md
+
+      - name: Archive et empreinte
+        id: archive
+        run: |
+          nom="banque-demo-${GITHUB_REF_NAME#v}"
+          git archive --format=tar.gz --prefix="$nom/" -o "livraison/$nom.tar.gz" "$GITHUB_SHA"
+          cd livraison
+          sha256sum "$nom.tar.gz" > "$nom.tar.gz.sha256"
+          echo "archive=$nom" >> "$GITHUB_OUTPUT"
+          echo "empreinte=$(cut -d' ' -f1 "$nom.tar.gz.sha256")" >> "$GITHUB_OUTPUT"
+
+      - name: Attestation d'origine
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-path: livraison/*.tar.gz
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: livraison
+          path: livraison/
+          if-no-files-found: error
+
+  recette:
+    needs: construire
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment:
+      name: recette
+    strategy:
+      fail-fast: false
+      matrix:
+        # Les mêmes lots que dans ci.yml, et la chaîne sans Db2.
+        series:
+          - sans-db2
+          - test_base test_acces
+          - test_pgsocact
+          - test_pgsocfer test_simultaneite
+          - test_soixante_journees
+    env:
+      ARCHIVE: ${{ needs.construire.outputs.archive }}
+      EMPREINTE: ${{ needs.construire.outputs.empreinte }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: livraison
+
+      - name: Ouvrir l'archive après contrôle de son empreinte
+        run: |
+          echo "$EMPREINTE  $ARCHIVE.tar.gz" | sha256sum -c -
+          tar -xzf "$ARCHIVE.tar.gz"
+
+      - name: Installer GnuCOBOL
+        if: matrix.series == 'sans-db2'
+        run: sudo apt-get update && sudo apt-get install -y gnucobol3
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        if: matrix.series == 'sans-db2'
+        with:
+          python-version: "3.13"
+
+      - name: Compilation, tests et scénarios
+        if: matrix.series == 'sans-db2'
+        run: |
+          cd "$ARCHIVE"
+          pip install -r requirements-dev.txt
+          cp docs/tracabilite.md "$RUNNER_TEMP/tracabilite.md"
+          make ci
+          diff "$RUNNER_TEMP/tracabilite.md" docs/tracabilite.md
+
+      - name: Tests avec Db2 et GnuCOBOL
+        if: matrix.series != 'sans-db2'
+        env:
+          SERIES: ${{ matrix.series }}
+        run: |
+          cd "$ARCHIVE"
+          # Sans guillemets : une série par mot.
+          bash tests/db2/lancer.sh $SERIES
+
+  production:
+    needs: [construire, recette]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: production
+      url: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ github.ref_name }}
+    permissions:
+      contents: write
+    env:
+      ARCHIVE: ${{ needs.construire.outputs.archive }}
+      EMPREINTE: ${{ needs.construire.outputs.empreinte }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: livraison
+
+      - name: Publier l'archive recettée
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$EMPREINTE  $ARCHIVE.tar.gz" | sha256sum -c -
+          {
+            echo
+            echo "Archive recettée puis publiée sans reconstruction. SHA-256 : \`$EMPREINTE\`."
+          } >> notes.md
+          gh release create "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Banque démo ${GITHUB_REF_NAME#v}" \
+            --notes-file notes.md \
+            --verify-tag \
+            "$ARCHIVE.tar.gz" "$ARCHIVE.tar.gz.sha256"

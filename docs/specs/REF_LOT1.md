@@ -417,7 +417,7 @@ Avant la phase 2, il n'existe aucune écriture : tout solde est nul. Le point de
 #### REF-RG-27 — Renoncer à la vérification du bénéficiaire
 
 - **Règle** : un titulaire non consommateur pour un compte peut renoncer, pour ce compte, à la vérification de ses ordres groupés. La renonciation est datée et mentionne que le client a été averti des conséquences. Il peut y mettre fin à tout moment, avec effet dès l'enregistrement.
-- **Source** : règlement (UE) n° 260/2012, art. 5 quater, § 6 et 7, lu pour `VirementSepa` ([analyse](https://github.com/Jn-mond/VirementSepa/blob/main/docs/analyses/VERIFICATION_BENEFICIAIRE.md))
+- **Source** : règlement (UE) n° 260/2012, art. 5 quater, § 6 et 7, lu pour `VirementSepa` ([analyse](https://github.com/Jn-mond/bancaire-vir/blob/main/docs/analyses/VERIFICATION_BENEFICIAIRE.md))
 - **Si elle n'est pas respectée** : rejet
 - **Exemples** :
 
