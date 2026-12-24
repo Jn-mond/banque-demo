@@ -39,6 +39,16 @@ def test_contenus_refuses(appel, reponse):
     assert appeler([appel]) == [reponse]
 
 
+@pytest.mark.regle("SOC-RG-05")
+def test_la_fermeture_ne_s_attend_pas_elle_meme():
+    """PGSOCFER se verrait lui-même sans fin : la journée ne fermerait jamais. L'enlever reste permis."""
+    cas = [("PGSOCFER", "A", "58"), ("PGSOCFER", "X", "00"), ("PGSOCFE", "A", "00"), ("PGSOCEMI", "A", "00")]
+    for ouverte, (objet, sens, reponse) in product(("20261223", None), cas):
+        appel = sen(genre="ATT", ouverte=ouverte, jour="20261224", objet=objet, sens=sens)
+        assert appeler([appel]) == [reponse], (objet, sens)
+    assert appeler([sen(genre="PAR", jour="20261224", objet="PGSOCFER", valeur="1")]) == ["00"]
+
+
 @pytest.mark.regle("SOC-RG-01", "SOC-RG-02")
 @pytest.mark.parametrize(("ouverte", "ouvrable", "sens", "reponse"), [
     (None, "O", "A", "00"), (None, "N", "A", "57"), (None, " ", "A", "57"), ("20261223", "O", "A", "56"),

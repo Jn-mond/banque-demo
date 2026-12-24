@@ -4,7 +4,6 @@ La banque est installée par PGSOCACT, sur une base neuve. Les tests se suivent,
 dernier jour du calendrier. Les fichiers attendus sont calculés ici, sans aide des programmes.
 """
 
-import os
 import shutil
 import subprocess
 import time
@@ -13,22 +12,10 @@ from pathlib import Path
 
 import pytest
 
-import acces
 import base as outil
 import journee
-from pilote_programmes import (
-    DERNIERE_FIN,
-    ETAT,
-    Banque,
-    Lancement,
-    construire_avec_pannes,
-    detail,
-    echouer_partout,
-    ecrit,
-    fin,
-    jours,
-    ouvre,
-)
+from pilote_journee import banque_jetable, calendrier, chaine_etat, fichier_journee
+from pilote_programmes import DERNIERE_FIN, detail, echouer_partout, ecrit, jours
 
 BASE = "SOCJOURN"
 PREMIER = date(2026, 12, 21)
@@ -39,83 +26,12 @@ NB_JOURS = 3 + 400 + 1
 ECRITS_APRES_ECHEC = "SELECT CHAR(FIN_NUMERO) FROM SOC.TBSOCFIN WHERE FIN_CODE = 12 AND FIN_ECRITS <> 0"
 
 
-def fichier(contrat: str, numero: int, jour: str, *corps: str) -> bytes:
-    """Un fichier du socle, en enregistrements de 80 caractères."""
-    lignes = [f"0{contrat:10}01.00SOC{jour}{numero:09}", *corps, fin(len(corps))]
-    return "".join(f"{ligne:80}" for ligne in lignes).encode("ascii")
-
-
-def fichier_journee(numero: int, ouverte: str, avant: str, apres: str) -> bytes:
-    return fichier("JOURNEE", numero, ouverte, f"1{ouverte}{avant}{apres}")
-
-
 def fichier_calendrier(numero: int, jour: str, fermes: tuple[str, ...] = ()) -> bytes:
-    tous = [PREMIER + timedelta(n) for n in range(NB_JOURS)]
-    return fichier("CALENDRIER", numero, jour, *(f"1{ecrit(j)}{'N' if ecrit(j) in fermes else ouvre(j)}" for j in tous))
-
-
-class Chaine(Banque):
-    """Les trois programmes du socle, sur une même base et dans un même dossier de sortie."""
-
-    def __init__(self, dossier: Path):
-        super().__init__(dossier, BASE)
-        self.sortie = dossier / "sortie"
-        self.sortie.mkdir()
-        self.connexion = dossier / "SOCCNX"
-        compte, mot = os.environ.get("SOC_COMPTE", ""), os.environ.get("SOC_MOT", "")
-        self.connexion.write_bytes(f"{BASE:8}{compte:8}{mot:64}".encode())
-
-    def programme(self, nom: str, panne: str) -> Path:
-        dossier = self.dossier / "pannes" / nom if panne else self.dossier
-        return dossier / (f"{nom}.exe" if acces.WINDOWS else nom)
-
-    def fermeture(self, jour: str, panne: str = "", **fichiers) -> Lancement:
-        fichiers = {"SOCPRM": f"{jour:80}".encode(), **fichiers}
-        return Lancement(self.programme("PGSOCFER", panne), BASE, self.dossier, panne, **fichiers)
-
-    def emission(self, panne: str = "", **fichiers) -> Lancement:
-        fichiers = {"SOCJOU": self.dossier / "essai.jou", "SOCCAL": self.dossier / "essai.cal", **fichiers}
-        return Lancement(self.programme("PGSOCEMI", panne), BASE, self.dossier, panne, **fichiers)
-
-    def attente_pendant_une_emission(self, jour: str) -> float:
-        """Secondes que met une fermeture refusée, lancée pendant que PGSOCEMI est en pause."""
-        emission = self.emission("P00006")
-        time.sleep(1.5)
-        debut = time.monotonic()
-        assert self.fermeture(jour).compte().code == 12
-        duree = time.monotonic() - debut
-        assert emission.compte().code == 0
-        return duree
-
-    def emettre(self) -> journee.Resultat:
-        return journee.emettre(self.dossier, self.connexion, self.sortie)
-
-    def fermer(self, jour: str) -> journee.Resultat:
-        return journee.fermer(self.dossier, self.connexion, self.sortie, jour)
-
-    def fichiers(self) -> dict[str, bytes]:
-        return {chemin.name: chemin.read_bytes() for chemin in self.sortie.iterdir()}
-
-    def passage(self, code: int | None, trait: str = "PGVIRIMP") -> None:
-        """Un passage d'un autre périmètre, à la date ouverte. Sans code : il n'a pas fini."""
-        ordres = (
-            "INSERT INTO TBSOCPAS (PAS_NUMERO, PAS_TRAIT, PAS_VERSION, PAS_DATE, PAS_HEURE)"
-            f" SELECT NEXT VALUE FOR SQSOCPAS, '{trait}', '1', COU_DATE, CURRENT TIMESTAMP FROM TBSOCCOU"
-        )
-        if code is not None:
-            ordres += (
-                ";\nINSERT INTO TBSOCFIN (FIN_NUMERO, FIN_HEURE, FIN_CODE, FIN_LUS, FIN_ECRITS)"
-                f" SELECT MAX(PAS_NUMERO), CURRENT TIMESTAMP, {code}, 0, 0 FROM TBSOCPAS WHERE PAS_TRAIT = '{trait}'"
-            )
-        sql(ordres)
-
-
-def sql(ordres: str) -> None:
-    outil.executer(BASE, f"SET CURRENT SCHEMA = 'SOC';\n{ordres};\nCOMMIT;")
+    return calendrier(numero, jour, PREMIER, NB_JOURS, fermes)
 
 
 def etat() -> list[str]:
-    return [ligne.rstrip() for ligne in outil.lignes(BASE, ETAT)]
+    return chaine_etat(BASE)
 
 
 def journees() -> list[str]:
@@ -124,26 +40,8 @@ def journees() -> list[str]:
 
 @pytest.fixture(scope="module")
 def chaine(tmp_path_factory):
-    if os.environ.get("SOC_DB2") != "1":
-        pytest.skip("Db2 non demandé (SOC_DB2=1)")
-    outil.creer(BASE)
-    try:
-        outil.db2(f"UPDATE DB CFG FOR {BASE} USING LOCKTIMEOUT 8;\nACTIVATE DATABASE {BASE};\n")
-        outil.installer(BASE)
-        dossier = tmp_path_factory.mktemp("journee")
-        chaine = Chaine(dossier)
-        modules = [dossier / f"{module}.cbl" for module in acces.precompiler(BASE, dossier)]
-        (dossier / "pannes").mkdir()
-        for nom in ("PGSOCACT", "PGSOCFER", "PGSOCEMI"):
-            source = acces.RACINE / f"src/batch/{nom}.cbl"
-            chaine.executable = acces.compiler(source, modules, dossier)
-            if nom != "PGSOCACT":
-                construire_avec_pannes(source, modules, dossier / "pannes" / nom)
-        chaine.executable = chaine.programme("PGSOCACT", "")
-        yield chaine
-    finally:
-        code, sortie = outil.db2(f"DEACTIVATE DATABASE {BASE};\nDROP DATABASE {BASE};\n", "-s")
-        assert code == 0, sortie
+    with banque_jetable(BASE, tmp_path_factory.mktemp("journee"), pannes=("PGSOCFER", "PGSOCEMI")) as banque:
+        yield banque
 
 
 # --- Installation
@@ -177,6 +75,8 @@ def test_ouvrir_la_banque(chaine):
     chaine.appliquer("PAR", detail("20260101", "400", "CAL-JOURS-MINI"))
     chaine.appliquer("ATT", detail("20261223", objet="PGVIRIMP"), detail("20261223", objet="PGAUTRE"))
     chaine.appliquer("ATT", detail("20261224", objet="PGAUTRE", sens="X"))
+    refus = chaine.demander("ATT", detail("20261223", objet="PGSOCFER"))
+    assert (refus.code, refus.motif) == (12, "58"), "la fermeture ne peut pas s'attendre elle-même"
     chaine.appliquer("OUV", detail("20261223"))
     assert journees() == ["COU 2026-12-23", "ENV JOURNEE   SOC1          2026-12-23"]
 

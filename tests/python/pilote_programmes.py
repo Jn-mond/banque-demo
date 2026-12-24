@@ -45,7 +45,8 @@ RELAIS = """\
 # SOC_PANNE : une lettre, puis le numéro de l'appel visé.
 #   E  échoue sans rien faire          A  fait le travail, puis dit avoir échoué
 #   P  pause de 4 secondes             C  coupure : tous échouent à partir de là
-#   V  ne trouve aucune ligne          N  rien
+#   V  ne trouve aucune ligne          L  pause de 13 secondes
+#   N  rien
 # Chaque appel compté est affiché. D'une suite d'appels de la même fonction, seuls les trois
 # premiers comptent : relire 4 000 jours de calendrier est un seul endroit du programme.
 COMPTEUR = """\
@@ -65,6 +66,7 @@ COMPTEUR = """\
            05 FILLER                PIC X(7).
        01  W-AVANT                  PIC 9(2).
        01  W-ECOULEES               PIC 9(2).
+       01  W-DUREE                  PIC 9(2).
        LINKAGE SECTION.
        01  P-FONCTION               PIC X(1).
        01  P-PANNE                  PIC X(1).
@@ -86,11 +88,15 @@ COMPTEUR = """\
               OR (W-GENRE = 'C' AND W-NOMBRE > W-CIBLE)
               MOVE W-GENRE TO P-PANNE
            END-IF
-           IF P-PANNE = 'P'
+           IF P-PANNE = 'P' OR 'L'
+              MOVE 3 TO W-DUREE
+              IF P-PANNE = 'L'
+                 MOVE 12 TO W-DUREE
+              END-IF
               MOVE 0 TO W-ECOULEES
               MOVE FUNCTION CURRENT-DATE TO W-HEURE
               MOVE W-SECONDE TO W-AVANT
-              PERFORM UNTIL W-ECOULEES > 3
+              PERFORM UNTIL W-ECOULEES > W-DUREE
                  MOVE FUNCTION CURRENT-DATE TO W-HEURE
                  IF W-SECONDE NOT = W-AVANT
                     MOVE W-SECONDE TO W-AVANT
@@ -267,8 +273,8 @@ class Banque:
         numero = self.numeros.get(emetteur, 0) + 1
         return octets(entete(**{"numero": numero, "emetteur": emetteur, **champs}), *corps, fin(len(corps)))
 
-    def envoyer(self, *corps: str, emetteur="VIR", **champs) -> Compte:
-        compte = self.lancer(self.fichier(*corps, emetteur=emetteur, **champs)).compte()
+    def envoyer(self, *corps: str, emetteur="VIR", panne="", **champs) -> Compte:
+        compte = self.lancer(self.fichier(*corps, emetteur=emetteur, **champs), panne).compte()
         if compte.code in (0, 4):
             self.numeros[emetteur] = self.numeros.get(emetteur, 0) + 1
         return compte
@@ -279,9 +285,9 @@ class Banque:
     def demander(self, genre: str, *details: str, **champs) -> Compte:
         return self.envoyer(action(genre=genre, **{"cle": self.cle(), **champs}), *details)
 
-    def valider(self, genre: str, reference: str, **champs) -> Compte:
+    def valider(self, genre: str, reference: str, panne="", **champs) -> Compte:
         champs = {"agent": "AGT002", "cle": self.cle(), **champs}
-        return self.envoyer(action("V", genre=genre, ref=reference, **champs))
+        return self.envoyer(action("V", genre=genre, ref=reference, **champs), panne=panne)
 
     def appliquer(self, genre: str, *details: str) -> None:
         """Demande et validation, sans refus."""

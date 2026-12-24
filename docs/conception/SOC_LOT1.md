@@ -218,7 +218,7 @@ Précisions fixées à l'étape 6 de la construction :
 
 - Tous les traitements qui manquent sont nommés, avec leur raison : `ABSENT`, `SANS FIN`, ou le code rendu.
 - La durée minimale du calendrier est celle en vigueur le jour qui s'ouvre. Sans valeur, la fermeture est refusée.
-- `PGSOCFER` ne doit pas être déclaré traitement attendu : il se verrait lui-même « sans fin », et la journée ne fermerait jamais.
+- `PGSOCFER` ne peut pas être déclaré traitement attendu : il se verrait lui-même « sans fin », et la journée ne fermerait jamais. `SPSOCSEN` le refuse, motif 58. L'enlever reste permis.
 - Les motifs 90 à 98 viennent de `SPSOCCLO`. S'y ajoutent 66, `SOCPRM` absent, incomplet ou avec autre chose que la date ; 67, aucune valeur de `CAL-JOURS-MINI` ; 39, plus de numéro d'envoi. Le motif est dans le compte rendu du programme ; la base garde le passage et son code 12.
 
 ### `PGSOCACT`, action sensible
@@ -267,7 +267,7 @@ Motifs propres à ce programme, en plus de ceux des sous-programmes :
 
 Il retient la journée ouverte en partage, lit le dernier numéro d'envoi de chaque contrat et réécrit le fichier depuis la base. Il note ensuite l'envoi dans `TBSOCECR`, s'il n'y est pas déjà. Un contrat sans envoi ne produit pas de fichier. L'en-tête ne contient aucune heure : le fichier est identique à chaque relance.
 
-Le programme écrit sous un nom provisoire. Le script de lancement ne donne le nom définitif que si le code retour est 0 ou 4. Sur z/OS, `DISP=(NEW,CATLG,DELETE)` a le même effet. Si le changement de nom échoue, le script rend 12 et la chaîne s'arrête : on relance `PGSOCEMI`.
+Le programme écrit sous un nom provisoire. Le script de lancement ne donne le nom définitif que si le code retour est 0 ou 4. Sur z/OS, le JCL passe par des fichiers temporaires (section 8, « JCL »). Si le changement de nom échoue, le script rend 12 et la chaîne s'arrête : on relance `PGSOCEMI`.
 
 Précisions fixées à l'étape 6 de la construction :
 
@@ -352,9 +352,32 @@ Date à fermer en 1 à 8, réserve ensuite. Le lancement la recopie du dernier f
 
 Un seul enregistrement, et rien après la date : ce fichier est écrit par notre lancement, un caractère de trop est donc une erreur (motif 66).
 
+### JCL
+
+Trois travaux dans `jcl/`, **non exécutés** : aucun z/OS n'est disponible.
+
+| Travail | Rôle | Quand |
+| --- | --- | --- |
+| `SOCJ0090` | Recopie la date du dernier `JOURNEE` dans `SOCPRM` | Une fois par jour, avant `SOCJ0100` |
+| `SOCJ0100` | `PGSOCFER`, puis `PGSOCEMI`, puis parution des deux fichiers | Chaque jour ouvrable |
+| `SOCJ0200` | `PGSOCACT`, puis `PGSOCEMI`, puis parution | À chaque action sensible |
+
+- **Un fichier incomplet ne doit jamais paraître.** La conception disait que `DISP=(NEW,CATLG,DELETE)` y suffisait : c'était faux. Le troisième paramètre ne vaut que si l'étape finit en [ABEND](https://www.ibm.com/docs/en/SSLTBW_2.1.0/com.ibm.zos.v2r1.ieab600/xdddisp.htm). Un programme qui rend 12 finit normalement : son fichier serait catalogué. Les programmes écrivent donc dans des fichiers temporaires. Une copie les fait paraître seulement si le code est 0 ou 4, avec [`PARM='ABEND'`](https://www.ibm.com/support/knowledgecenter/SSLTBW_2.2.0/com.ibm.zos.v2r2.icea100/spexec.htm) : si elle échoue, son fichier est supprimé.
+- `CALENDRIER` paraît avant `JOURNEE`, comme avec `tools/journee.py`.
+- Reprise : relancer `SOCJ0100` ou `SOCJ0200` en entier. `SOCJ0090` n'est pas repassé : la date à fermer reste la même.
+- `tools/jcl.py` compare les JCL aux programmes : fichiers présents, longueurs, conditions entre étapes, parution par une copie seulement. `tests/python/test_jcl.py` vérifie qu'il voit chaque écart. Il ne remplace pas une exécution.
+
+À vérifier ou à adapter en phase 8, sur un vrai z/OS :
+
+- le code rendu par `IKJEFT1B` quand le programme rend 4 ou 12 : la documentation d'IBM n'a pas pu être lue sur ce point ;
+- `DASOCCNX` contrôle trois caractères témoins en ISO 8859-15 : en EBCDIC, il refuserait la connexion ;
+- `CONNECT` avec compte et mot de passe, `BIND` des modules et plan `SOCPLAN` ;
+- les noms de bibliothèques, de sous-système et de classe, qui sont des exemples ;
+- la lecture de `SOCPRM(0)` et la création de `(+1)` dans deux travaux qui se suivent.
+
 ## 9. Règles, composants et tests
 
-Chaque règle a ses trois exemples en Gherkin. La colonne « En plus » liste les tests qui s'y ajoutent.
+Chaque règle a trois exemples dans la spécification. Ils sont testés en Gherkin quand la règle se vérifie sans base, sinon en Python avec Db2. La colonne « En plus » liste les tests qui s'y ajoutent.
 
 | Règle | Composants | Barrière de la base | En plus |
 | --- | --- | --- | --- |
@@ -381,7 +404,23 @@ Chaque règle a ses trois exemples en Gherkin. La colonne « En plus » liste le
 | RG-21 | `SPSOCMNT` | `DECIMAL(15,2)` | Propriété : somme comparée à un calcul exact en Python |
 | RG-22 | `SPSOCMNT` | — | Propriété : arrondi comparé à Python, positifs et négatifs |
 
-Pannes de la section 8 de la spécification : chacune a un test. Pour provoquer une panne à un endroit précis, les tests remplacent un module `DA` par un module de même nom qui échoue au moment voulu. Aucun code de test n'entre dans les programmes livrés.
+Pannes de la section 8 de la spécification, et leurs tests :
+
+| Panne | Fichier | Test |
+| --- | --- | --- |
+| Relance du même jour | `test_pgsocfer.py` | `test_dix_relances` |
+| Arrêt en cours de traitement | `test_pgsocfer.py`, `test_pgsocact.py` | `test_fermeture_tuee`, `test_arret_brutal_d_un_programme`, `test_programme_tue` |
+| Deux fermetures en même temps | `test_pgsocfer.py`, `test_simultaneite.py` | `test_deux_fermetures_en_meme_temps`, `test_verrou_trop_long` |
+| Fichier absent, vide ou tronqué | `test_pgsocact.py`, `test_pgsocfer.py` | `test_fichier_absent_ou_vide`, `test_fichiers_refuses`, `test_date_a_fermer_refusee` |
+| Fichier `JOURNEE` perdu | `test_soixante_journees.py` | Fin de `test_soixante_journees` |
+| Base arrêtée ou connexion coupée | `test_pgsocfer.py`, `test_simultaneite.py` | `test_base_inaccessible`, `test_connexion_coupee_par_db2` |
+| Verrou ou interblocage | `test_simultaneite.py` | `test_verrou_trop_long` ; Db2 rend le même code, -911, dans les deux cas |
+| Disque plein | `test_pgsocfer.py` | `test_disque_plein`, sous Linux ; `test_sortie_impossible` partout |
+| Autre structure de la base | `test_simultaneite.py` | `test_autre_version_de_la_base` |
+
+Une fermeture et une action sensible en même temps : trois tests de `test_simultaneite.py`, selon celle qui passe en premier et selon que le jour suivant change ou non.
+
+Pour provoquer une panne à un endroit précis, les tests remplacent un module `DA` par un module de même nom qui échoue au moment voulu. Aucun code de test n'entre dans les programmes livrés.
 
 Test de durée : 60 journées de suite, une première fois autour des fêtes de fin d'année, une autre autour de Pâques.
 
@@ -448,6 +487,16 @@ Essais du 23/12/2026 sur Db2 12.1.4, dans une base jetable supprimée ensuite, a
 - **C-13** est maintenant prouvé avec le vrai `PGSOCEMI`.
 - 55 erreurs ont été mises une à une dans les programmes et le lanceur. Les tests en voient 54 ; plusieurs ont été ajoutés pour cela. La dernière portait sur un verrou inutile, qui a été retiré.
 
+Étape 7, 24/12/2026 : la chaîne entière passe `tests/python/test_soixante_journees.py` et `tests/python/test_simultaneite.py`, avec Visual COBOL sur le poste et avec GnuCOBOL 3.1.2 dans un conteneur, sous le compte `SOCEXE`.
+
+- **60 journées de suite**, deux fois : du 30/11/2026, fêtes de fin d'année, et du 14/02/2028, avec le 29 février, Pâques et le 1er mai. La date à fermer est lue dans le dernier fichier `JOURNEE`, le calendrier a 4 000 jours, chaque fichier est comparé octet par octet. Sur le poste : 34 secondes pour 60 journées, 1 seconde au plus pour une fermeture. Les objectifs de la spécification sont 5 minutes et 10 secondes.
+- **Fermeture et action en même temps** : celle qui arrive en second attend, puis travaille sur l'état laissé par la première.
+- **Pannes** : verrou trop long, connexion coupée par Db2 juste avant la validation, base plus ancienne ou plus récente que les programmes.
+- 10 erreurs ont été mises une à une dans les verrous, la version, les envois et les traces : les tests les voient toutes, neuf par les nouveaux et une par `test_pgsocfer.py`.
+- **JCL** : leur accord avec les programmes est contrôlé, leur exécution n'est pas essayée.
+
+Une instance Db2 toute neuve ne doit pas recevoir ses premières bases en même temps : dans le conteneur, cinq créations simultanées ont abîmé la liste des bases (SQL10004C). Créées l'une après l'autre, elles fonctionnent.
+
 GnuCOBOL a montré un défaut que Visual COBOL laissait passer : trois modules copiaient un nombre vide. Il est corrigé, et l'option `CHECKNUM` de Visual COBOL fait maintenant le même contrôle sur le poste.
 
 Essai de GnuCOBOL avec Db2, 24/12/2026. Db2 12.1.4 dans un conteneur, GnuCOBOL 3.1.2 dans un autre, base créée par `tools/base.py`, connexion de `SOCEXE` par le réseau avec son mot de passe.
@@ -477,4 +526,5 @@ Reste à prouver pendant la construction :
 - GnuCOBOL avec Db2 dans la CI de GitHub, quand le dépôt sera publié ;
 - une erreur vue seulement à la clôture d'un fichier : `PGSOCEMI` la contrôle, mais aucun essai ne la provoque, car ici l'écriture échoue avant ;
 - le motif 39, plus de numéro d'envoi : il faudrait 999 999 999 envois, aucun test ne le provoque ;
+- les trois JCL, jamais exécutés (section 8) ;
 - le SQL sur un vrai z/OS, en phase 8. IBM documente la [fonction `HASH`](https://www.ibm.com/docs/SSEPEK_12.0.0/sqlref/src/tpc/db2z_bif_hash.html) pour Db2 z/OS, mais nous ne l'y avons pas essayée.

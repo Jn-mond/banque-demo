@@ -1,7 +1,7 @@
       *----------------------------------------------------------------*
       * CPSOCSEN - PARAMETRES D'APPEL DU SOUS-PROGRAMME SPSOCSEN
       * SOCLE - ACTION SENSIBLE PERMISE OU NON
-      * (SOC-RG-01, SOC-RG-02, SOC-RG-09, SOC-RG-11, SOC-RG-18)
+      * (SOC-RG-01, 02, 05, 09, 11 ET 18)
       *----------------------------------------------------------------*
        01  SSEN-PARMS.
            05 SSEN-ENTREE.
@@ -52,3 +52,4 @@
               88 SSEN-VALEUR-KO             VALUE 55.
               88 SSEN-DEJA-OUVERTE          VALUE 56.
               88 SSEN-JOUR-NON-OUVRABLE     VALUE 57.
+              88 SSEN-ATTENTE-SANS-FIN      VALUE 58.

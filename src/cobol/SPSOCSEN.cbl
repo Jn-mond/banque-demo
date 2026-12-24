@@ -3,6 +3,7 @@
       *----------------------------------------------------------------*
       * SOCLE - UNE ACTION SENSIBLE EST-ELLE PERMISE ?
       * REGLES  : SOC-RG-01 ET 02 PREMIERE OUVERTURE
+      *           SOC-RG-05 TRAITEMENTS ATTENDUS
       *           SOC-RG-09 LE PASSE DU CALENDRIER NE CHANGE PAS
       *           SOC-RG-11 UNE VALEUR EN VIGUEUR NE CHANGE PLUS
       *           SOC-RG-18 DEUX PERSONNES
@@ -13,6 +14,8 @@
       * AVANT LA PREMIERE OUVERTURE, TOUTE DATE REELLE EST ADMISE.
       *----------------------------------------------------------------*
        DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01  W-FERMETURE              PIC X(16) VALUE 'PGSOCFER'.
        LOCAL-STORAGE SECTION.
        01  L-POSITION               PIC S9(4) COMP.
        01  L-CARACTERE              PIC X(1).
@@ -132,7 +135,9 @@
                  CONTINUE
            END-EVALUATE.
 
-      *    UN NOM DE TRAITEMENT A 8 CARACTERES AU PLUS.
+      *    UN NOM DE TRAITEMENT A 8 CARACTERES AU PLUS. LA FERMETURE NE
+      *    PEUT PAS S'ATTENDRE ELLE-MEME : ELLE SE VERRAIT SANS FIN, ET
+      *    LA JOURNEE NE FERMERAIT JAMAIS.
        3300-CONTENU-TRAITEMENT.
            EVALUATE TRUE
               WHEN NOT SSEN-AJOUTER AND NOT SSEN-ANNULER
@@ -142,6 +147,8 @@
                  SET SSEN-OBJET-KO TO TRUE
               WHEN SSEN-VALEUR NOT = SPACES
                  SET SSEN-VALEUR-KO TO TRUE
+              WHEN SSEN-AJOUTER AND SSEN-OBJET = W-FERMETURE
+                 SET SSEN-ATTENTE-SANS-FIN TO TRUE
               WHEN OTHER
                  CONTINUE
            END-EVALUATE.

@@ -427,12 +427,14 @@ Aucune. Les choix suivants ont été validés le 23/12/2026 : ce sont des décis
 
 ## 11. Critères d'acceptation
 
-- [ ] Chaque règle a une source et trois exemples
-- [ ] Les écritures sont équilibrées : sans objet dans ce lot
-- [ ] Les pannes de la section 8 ont un comportement défini, et chacune est provoquée par un test
-- [ ] La section 10 est vide de toute question
-- [ ] 60 journées simulées de suite, fêtes de fin d'année et de Pâques comprises, sans intervention
-- [ ] La preuve technique de la section 13 est faite
+- [x] Chaque règle a une source et trois exemples
+- [x] Les écritures sont équilibrées : sans objet dans ce lot
+- [x] Les pannes de la section 8 ont un comportement défini, et chacune est provoquée par un test
+- [x] La section 10 est vide de toute question
+- [x] 60 journées simulées de suite, fêtes de fin d'année et de Pâques comprises, sans intervention
+- [x] La preuve technique de la section 13 est faite
+
+Vérifiés le 24/12/2026 sur le poste et en conteneur. Restent hors de cette preuve : la CI de GitHub, tant que le dépôt n'est pas publié, et z/OS. Détail dans la conception, section 11.
 
 ## 12. Normes communes
 
