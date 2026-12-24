@@ -45,7 +45,7 @@ Ce sont les choix qui coûteraient cher à changer plus tard. Une fois validés,
 | D-14 | Données synthétiques seulement. Les données personnelles sont repérées dans chaque spécification, avec leur durée de conservation | RGPD, même en démonstration |
 | D-15 | Droits par rôle ; toute action sensible demande deux personnes et laisse une trace | Séparation des tâches |
 | D-16 | Tout traitement se relance sans intervention manuelle sur les données | Exploitation sûre |
-| D-17 | Un dépôt Git par périmètre. `BanqueDemo` porte le socle : cadrage, normes, contrats, orchestration | Livraisons indépendantes, règles communes |
+| D-17 | Les périmètres qui partagent la base du socle sont dans le dépôt `BanqueDemo`, avec le cadrage, les normes, les contrats et l'orchestration. `VirementSepa` garde le sien. Modifiée le 24/12/2026 (section 10) | Une seule transaction, une seule version à livrer |
 
 ## 4. Périmètres et préfixes
 
@@ -120,3 +120,11 @@ Tant qu'il n'a pas tourné sur z/OS, le JCL est livré avec la mention « non ex
 ## 9. Ce que vaut une validation
 
 Valider ce document fixe le périmètre (section 2), les décisions D-01 à D-17 et l'ordre des phases. On peut encore les changer, mais par une décision écrite qui en mesure le coût, jamais au fil du code.
+
+## 10. Décisions modifiées
+
+| Date | Décision | Avant | Maintenant | Coût mesuré |
+| --- | --- | --- | --- | --- |
+| 24/12/2026 | D-17 | Un dépôt Git par périmètre | Un seul dépôt pour les périmètres qui partagent la base du socle | Aucun code à déplacer : seul le socle existe. En échange, ces périmètres sont livrés ensemble, et la CI s'allonge à chaque nouveau périmètre |
+
+Raison : `REF` valide ses données dans la même transaction que la date comptable et la trace du socle. Avec deux dépôts, chaque changement du socle demanderait deux livraisons accordées. D-01 ne change pas : chaque périmètre reste seul à écrire dans ses tables.
