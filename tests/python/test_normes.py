@@ -8,7 +8,7 @@ pytestmark = pytest.mark.technique("Normes communes, spécification du socle, se
 
 REGISTRE = normes.lire_registre()
 SOURCES = sorted([*normes.RACINE.glob("src/**/*.cbl"), *normes.RACINE.glob("src/**/*.sqb"),
-                  *normes.RACINE.glob("tests/cobol/*.cbl")])
+                  *normes.RACINE.glob("tests/cobol/*.cbl"), *normes.RACINE.glob("tests/acces/*.cbl")])
 COPIES = sorted(normes.RACINE.glob("src/copy/*"))
 
 

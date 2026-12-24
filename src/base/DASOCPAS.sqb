@@ -1,0 +1,164 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. DASOCPAS.
+      *----------------------------------------------------------------*
+      * SOCLE - ACCES AUX DONNEES : PASSAGES DES TRAITEMENTS
+      * REGLES : SOC-RG-05, SOC-RG-19
+      * SOURCE : CONCEPTION DU SOCLE, SECTION 6
+      *
+      * DEBUTER RETIENT LA DATE OUVERTE JUSQU'A LA FIN DE LA
+      * TRANSACTION : UN PASSAGE NE DEMARRE PAS PENDANT UNE FERMETURE
+      * (C-12).
+      * L'APPELANT VALIDE LE DEBUT A PART, AVANT DE TRAVAILLER.
+      *----------------------------------------------------------------*
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+           EXEC SQL INCLUDE SQLCA END-EXEC.
+       LOCAL-STORAGE SECTION.
+           EXEC SQL BEGIN DECLARE SECTION END-EXEC.
+       01  H-PAS-NUMERO         PIC S9(18) COMP-5.
+       01  H-PAS-TRAIT          PIC X(8).
+       01  H-PAS-VERSION        PIC X(11).
+       01  H-PAS-DATE           PIC X(10).
+       01  H-PAS-MOTIF          PIC X(1).
+       01  H-FIN-CODE           PIC S9(4) COMP-5.
+       01  H-FIN-LUS            PIC S9(18) COMP-5.
+       01  H-FIN-ECRITS         PIC S9(18) COMP-5.
+           EXEC SQL END DECLARE SECTION END-EXEC.
+       COPY CPSOCISO.
+       LINKAGE SECTION.
+       COPY CPSOCPAS.
+       COPY CPSOCSQL.
+       PROCEDURE DIVISION USING SPAS-PARMS SSQL-RESULTAT.
+       0000-PRINCIPAL.
+           EVALUATE TRUE
+              WHEN SPAS-DEBUTER
+                 PERFORM 1000-DEBUTER
+              WHEN SPAS-FINIR
+                 PERFORM 2000-FINIR
+              WHEN SPAS-MANQUANT-SUIVANT
+                 PERFORM 3000-CHERCHER-UN-MANQUANT
+              WHEN OTHER
+                 PERFORM 9900-REFUSER-LA-FONCTION
+           END-EVALUATE
+           GOBACK.
+
+       1000-DEBUTER.
+           MOVE 0 TO SPAS-NUMERO
+           MOVE SPACES TO SPAS-DATE
+           EXEC SQL
+              SELECT CHAR(COU_DATE, ISO) INTO :H-PAS-DATE
+                FROM TBSOCCOU
+               WHERE COU_CLE = '1'
+                WITH RS USE AND KEEP SHARE LOCKS
+           END-EXEC
+           PERFORM 9000-RENDRE-COMPTE
+           IF SSQL-AUCUNE-LIGNE
+              MOVE SPACES TO H-PAS-DATE
+              SET SSQL-OK TO TRUE
+           END-IF
+           IF SSQL-OK
+              EXEC SQL
+                 SELECT NEXT VALUE FOR SQSOCPAS INTO :H-PAS-NUMERO
+                   FROM SYSIBM.SYSDUMMY1
+              END-EXEC
+              PERFORM 9000-RENDRE-COMPTE
+           END-IF
+           IF SSQL-OK
+              PERFORM 1100-ECRIRE-LE-DEBUT
+           END-IF.
+
+       1100-ECRIRE-LE-DEBUT.
+           MOVE SPAS-TRAIT TO H-PAS-TRAIT
+           MOVE SPAS-VERSION TO H-PAS-VERSION
+           EXEC SQL
+              INSERT INTO TBSOCPAS
+                (PAS_NUMERO, PAS_TRAIT, PAS_VERSION, PAS_DATE,
+                 PAS_HEURE)
+              VALUES
+                (:H-PAS-NUMERO, :H-PAS-TRAIT, :H-PAS-VERSION,
+                 CAST(NULLIF(:H-PAS-DATE, ' ') AS DATE),
+                 CURRENT TIMESTAMP)
+           END-EXEC
+           PERFORM 9000-RENDRE-COMPTE
+           IF SSQL-OK
+              MOVE H-PAS-NUMERO TO SPAS-NUMERO
+              MOVE H-PAS-DATE TO SISO-LONGUE
+              PERFORM 8100-RACCOURCIR-LA-DATE
+              MOVE SISO-COURTE TO SPAS-DATE
+           END-IF.
+
+       2000-FINIR.
+           MOVE SPAS-NUMERO TO H-PAS-NUMERO
+           MOVE SPAS-CODE TO H-FIN-CODE
+           MOVE SPAS-LUS TO H-FIN-LUS
+           MOVE SPAS-ECRITS TO H-FIN-ECRITS
+           EXEC SQL
+              INSERT INTO TBSOCFIN
+                (FIN_NUMERO, FIN_HEURE, FIN_CODE, FIN_LUS, FIN_ECRITS)
+              VALUES
+                (:H-PAS-NUMERO, CURRENT TIMESTAMP, :H-FIN-CODE,
+                 :H-FIN-LUS, :H-FIN-ECRITS)
+           END-EXEC
+           PERFORM 9000-RENDRE-COMPTE.
+
+      *    SEUL LE DERNIER PASSAGE DU JOUR COMPTE (SOC-RG-05).
+       3000-CHERCHER-UN-MANQUANT.
+           MOVE SPAS-TRAIT TO H-PAS-TRAIT
+           MOVE SPAS-DATE TO SISO-COURTE
+           PERFORM 8000-ALLONGER-LA-DATE
+           MOVE SISO-LONGUE TO H-PAS-DATE
+           MOVE SPACES TO SPAS-TRAIT
+           MOVE SPACES TO SPAS-MOTIF
+           MOVE 0 TO SPAS-NUMERO
+           MOVE 0 TO SPAS-CODE
+           EXEC SQL
+              SELECT A.ATT_TRAIT, COALESCE(P.DERNIER, 0),
+                     COALESCE(F.FIN_CODE, 0),
+                     CASE WHEN P.DERNIER IS NULL THEN 'A'
+                          WHEN F.FIN_CODE IS NULL THEN 'S'
+                          ELSE 'E' END
+                INTO :H-PAS-TRAIT, :H-PAS-NUMERO,
+                     :H-FIN-CODE, :H-PAS-MOTIF
+                FROM TBSOCATT A
+                LEFT OUTER JOIN
+                     (SELECT PAS_TRAIT, MAX(PAS_NUMERO) AS DERNIER
+                        FROM TBSOCPAS
+                       WHERE PAS_DATE = :H-PAS-DATE
+                       GROUP BY PAS_TRAIT) P
+                  ON P.PAS_TRAIT = A.ATT_TRAIT
+                LEFT OUTER JOIN TBSOCFIN F
+                  ON F.FIN_NUMERO = P.DERNIER
+               WHERE A.ATT_DEBUT <= :H-PAS-DATE
+                 AND (A.ATT_FIN IS NULL OR A.ATT_FIN >= :H-PAS-DATE)
+                 AND A.ATT_TRAIT > :H-PAS-TRAIT
+                 AND (F.FIN_CODE IS NULL OR F.FIN_CODE NOT IN (0, 4))
+               ORDER BY A.ATT_TRAIT
+               FETCH FIRST 1 ROW ONLY
+           END-EXEC
+           PERFORM 9000-RENDRE-COMPTE
+           IF SSQL-OK
+              MOVE H-PAS-TRAIT TO SPAS-TRAIT
+              MOVE H-PAS-NUMERO TO SPAS-NUMERO
+              MOVE H-FIN-CODE TO SPAS-CODE
+              MOVE H-PAS-MOTIF TO SPAS-MOTIF
+           END-IF.
+
+      *    LA DATE PASSE DE AAAAMMJJ A AAAA-MM-JJ.
+       8000-ALLONGER-LA-DATE.
+           SET SISO-ALLONGER TO TRUE
+           CALL 'SPSOCISO' USING SISO-PARMS.
+
+      *    ET INVERSEMENT. A ESPACES SI LA DATE EST ABSENTE.
+       8100-RACCOURCIR-LA-DATE.
+           SET SISO-RACCOURCIR TO TRUE
+           CALL 'SPSOCISO' USING SISO-PARMS.
+
+       9000-RENDRE-COMPTE.
+           MOVE SQLCODE TO SSQL-CODE
+           MOVE SQLSTATE TO SSQL-ETAT
+           CALL 'SPSOCSQL' USING SSQL-RESULTAT.
+
+       9900-REFUSER-LA-FONCTION.
+           SET SSQL-KO TO TRUE
+           MOVE 0 TO SSQL-CODE
+           MOVE SPACES TO SSQL-ETAT.

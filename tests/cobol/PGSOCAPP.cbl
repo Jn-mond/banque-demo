@@ -52,6 +52,8 @@
        COPY CPSOCCTR.
        COPY CPSOCSEN.
        COPY CPSOCCLO.
+       COPY CPSOCSQL.
+       COPY CPSOCISO.
        PROCEDURE DIVISION.
        0000-PRINCIPAL.
            PERFORM 1000-LIRE
@@ -76,6 +78,14 @@
                  DISPLAY SSEN-RC
               WHEN 'CLO'
                  PERFORM 2300-CLOTURE
+              WHEN 'SQL'
+                 MOVE W-SUITE TO SSQL-RESULTAT
+                 CALL 'SPSOCSQL' USING SSQL-RESULTAT
+                 DISPLAY SSQL-RC
+              WHEN 'ISO'
+                 MOVE W-SUITE TO SISO-PARMS
+                 CALL 'SPSOCISO' USING SISO-PARMS
+                 DISPLAY SISO-COURTE SISO-LONGUE '.'
               WHEN OTHER
                  DISPLAY 'MODULE INCONNU'
                  SET W-FINI TO TRUE

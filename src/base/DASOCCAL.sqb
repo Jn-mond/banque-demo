@@ -1,0 +1,145 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. DASOCCAL.
+      *----------------------------------------------------------------*
+      * SOCLE - ACCES AUX DONNEES : CALENDRIER
+      * REGLES : SOC-RG-02, SOC-RG-07, SOC-RG-08, SOC-RG-09
+      * SOURCE : CONCEPTION DU SOCLE, SECTION 6
+      *
+      * UN JOUR ABSENT DU CALENDRIER N'EST PAS DEVINE : AUCUNE LIGNE.
+      *----------------------------------------------------------------*
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+           EXEC SQL INCLUDE SQLCA END-EXEC.
+       LOCAL-STORAGE SECTION.
+           EXEC SQL BEGIN DECLARE SECTION END-EXEC.
+       01  H-CAL-DATE           PIC X(10).
+       01  H-CAL-TROUVEE        PIC X(10).
+       01  H-CAL-OUVRE          PIC X(1).
+           EXEC SQL END DECLARE SECTION END-EXEC.
+       COPY CPSOCISO.
+       LINKAGE SECTION.
+       COPY CPSOCCAL.
+       COPY CPSOCSQL.
+       PROCEDURE DIVISION USING SCAL-PARMS SSQL-RESULTAT.
+       0000-PRINCIPAL.
+           MOVE SCAL-DATE TO SISO-COURTE
+           PERFORM 8000-ALLONGER-LA-DATE
+           MOVE SISO-LONGUE TO H-CAL-DATE
+           IF SCAL-POSER
+              PERFORM 2000-POSER
+           ELSE
+              PERFORM 1000-CHERCHER
+           END-IF
+           GOBACK.
+
+       1000-CHERCHER.
+           MOVE SPACES TO SCAL-TROUVEE
+           MOVE SPACES TO SCAL-OUVRE
+           EVALUATE TRUE
+              WHEN SCAL-LIRE
+                 PERFORM 1100-LIRE
+              WHEN SCAL-OUVRABLE-SUIVANT
+                 PERFORM 1200-OUVRABLE-SUIVANT
+              WHEN SCAL-OUVRABLE-PRECEDENT
+                 PERFORM 1300-OUVRABLE-PRECEDENT
+              WHEN SCAL-CONNU-SUIVANT
+                 PERFORM 1400-CONNU-SUIVANT
+              WHEN SCAL-DERNIER-CONNU
+                 PERFORM 1500-DERNIER-CONNU
+              WHEN OTHER
+                 PERFORM 9900-REFUSER-LA-FONCTION
+           END-EVALUATE
+           IF SSQL-OK
+              MOVE H-CAL-TROUVEE TO SISO-LONGUE
+              PERFORM 8100-RACCOURCIR-LA-DATE
+              MOVE SISO-COURTE TO SCAL-TROUVEE
+              MOVE H-CAL-OUVRE TO SCAL-OUVRE
+           END-IF.
+
+       1100-LIRE.
+           EXEC SQL
+              SELECT CHAR(CAL_DATE, ISO), CAL_OUVRE
+                INTO :H-CAL-TROUVEE, :H-CAL-OUVRE
+                FROM TBSOCCAL
+               WHERE CAL_DATE = :H-CAL-DATE
+           END-EXEC
+           PERFORM 9000-RENDRE-COMPTE.
+
+       1200-OUVRABLE-SUIVANT.
+           EXEC SQL
+              SELECT CHAR(CAL_DATE, ISO), CAL_OUVRE
+                INTO :H-CAL-TROUVEE, :H-CAL-OUVRE
+                FROM TBSOCCAL
+               WHERE CAL_DATE > :H-CAL-DATE AND CAL_OUVRE = 'O'
+               ORDER BY CAL_DATE
+               FETCH FIRST 1 ROW ONLY
+           END-EXEC
+           PERFORM 9000-RENDRE-COMPTE.
+
+       1300-OUVRABLE-PRECEDENT.
+           EXEC SQL
+              SELECT CHAR(CAL_DATE, ISO), CAL_OUVRE
+                INTO :H-CAL-TROUVEE, :H-CAL-OUVRE
+                FROM TBSOCCAL
+               WHERE CAL_DATE < :H-CAL-DATE AND CAL_OUVRE = 'O'
+               ORDER BY CAL_DATE DESC
+               FETCH FIRST 1 ROW ONLY
+           END-EXEC
+           PERFORM 9000-RENDRE-COMPTE.
+
+       1400-CONNU-SUIVANT.
+           EXEC SQL
+              SELECT CHAR(CAL_DATE, ISO), CAL_OUVRE
+                INTO :H-CAL-TROUVEE, :H-CAL-OUVRE
+                FROM TBSOCCAL
+               WHERE CAL_DATE > :H-CAL-DATE
+               ORDER BY CAL_DATE
+               FETCH FIRST 1 ROW ONLY
+           END-EXEC
+           PERFORM 9000-RENDRE-COMPTE.
+
+       1500-DERNIER-CONNU.
+           EXEC SQL
+              SELECT CHAR(CAL_DATE, ISO), CAL_OUVRE
+                INTO :H-CAL-TROUVEE, :H-CAL-OUVRE
+                FROM TBSOCCAL
+               ORDER BY CAL_DATE DESC
+               FETCH FIRST 1 ROW ONLY
+           END-EXEC
+           PERFORM 9000-RENDRE-COMPTE.
+
+      *    UN JOUR CONNU EST CORRIGE, UN JOUR INCONNU EST AJOUTE.
+       2000-POSER.
+           MOVE SCAL-OUVRE TO H-CAL-OUVRE
+           EXEC SQL
+              UPDATE TBSOCCAL SET CAL_OUVRE = :H-CAL-OUVRE
+               WHERE CAL_DATE = :H-CAL-DATE
+           END-EXEC
+           PERFORM 9000-RENDRE-COMPTE
+           IF SSQL-AUCUNE-LIGNE
+              EXEC SQL
+                 INSERT INTO TBSOCCAL (CAL_DATE, CAL_OUVRE)
+                 VALUES (:H-CAL-DATE, :H-CAL-OUVRE)
+              END-EXEC
+              PERFORM 9000-RENDRE-COMPTE
+           END-IF.
+
+      *    LA DATE PASSE DE AAAAMMJJ A AAAA-MM-JJ.
+       8000-ALLONGER-LA-DATE.
+           SET SISO-ALLONGER TO TRUE
+           CALL 'SPSOCISO' USING SISO-PARMS.
+
+      *    ET INVERSEMENT. A ESPACES SI LA DATE EST ABSENTE.
+       8100-RACCOURCIR-LA-DATE.
+           SET SISO-RACCOURCIR TO TRUE
+           CALL 'SPSOCISO' USING SISO-PARMS.
+
+       9000-RENDRE-COMPTE.
+           MOVE SQLCODE TO SSQL-CODE
+           MOVE SQLSTATE TO SSQL-ETAT
+           CALL 'SPSOCSQL' USING SSQL-RESULTAT.
+
+       9900-REFUSER-LA-FONCTION.
+           SET SSQL-KO TO TRUE
+           MOVE 0 TO SSQL-CODE
+           MOVE SPACES TO SSQL-ETAT.

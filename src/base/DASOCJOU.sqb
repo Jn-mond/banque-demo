@@ -1,0 +1,143 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. DASOCJOU.
+      *----------------------------------------------------------------*
+      * SOCLE - ACCES AUX DONNEES : JOURNEE OUVERTE
+      * REGLES : SOC-RG-01 A SOC-RG-04, SOC-RG-06
+      * SOURCE : CONCEPTION DU SOCLE, SECTION 6
+      *
+      * RETENIR : PLUSIEURS OPERATIONS A LA FOIS, MAIS AUCUNE FERMETURE.
+      * VERROUILLER : UNE SEULE FERMETURE, ET AUCUNE OPERATION.
+      *----------------------------------------------------------------*
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+           EXEC SQL INCLUDE SQLCA END-EXEC.
+       LOCAL-STORAGE SECTION.
+           EXEC SQL BEGIN DECLARE SECTION END-EXEC.
+       01  H-JOU-DATE           PIC X(10).
+       01  H-JOU-SUIVANTE       PIC X(10).
+       01  H-JOU-PASSAGE        PIC S9(18) COMP-5.
+           EXEC SQL END DECLARE SECTION END-EXEC.
+       COPY CPSOCISO.
+       LINKAGE SECTION.
+       COPY CPSOCJOU.
+       COPY CPSOCSQL.
+       PROCEDURE DIVISION USING SJOU-PARMS SSQL-RESULTAT.
+      *    UN NOMBRE N'EST LU QUE PAR LA FONCTION QUI S'EN SERT : POUR
+      *    LES AUTRES, IL PEUT ETRE VIDE (S0C7 SOUS Z/OS).
+       0000-PRINCIPAL.
+           MOVE SJOU-DATE TO SISO-COURTE
+           PERFORM 8000-ALLONGER-LA-DATE
+           MOVE SISO-LONGUE TO H-JOU-DATE
+           EVALUATE TRUE
+              WHEN SJOU-LIRE
+              WHEN SJOU-RETENIR
+              WHEN SJOU-VERROUILLER
+                 PERFORM 1000-LIRE
+              WHEN SJOU-CHERCHER-FERMEE
+                 PERFORM 2000-CHERCHER-FERMEE
+              WHEN SJOU-AVANCER
+                 PERFORM 3000-AVANCER
+              WHEN SJOU-OUVRIR
+                 PERFORM 4000-OUVRIR
+              WHEN OTHER
+                 PERFORM 9900-REFUSER-LA-FONCTION
+           END-EVALUATE
+           GOBACK.
+
+       1000-LIRE.
+           MOVE SPACES TO SJOU-DATE
+           EVALUATE TRUE
+              WHEN SJOU-LIRE
+                 EXEC SQL
+                    SELECT CHAR(COU_DATE, ISO) INTO :H-JOU-DATE
+                      FROM TBSOCCOU
+                     WHERE COU_CLE = '1'
+                 END-EXEC
+              WHEN SJOU-RETENIR
+                 EXEC SQL
+                    SELECT CHAR(COU_DATE, ISO) INTO :H-JOU-DATE
+                      FROM TBSOCCOU
+                     WHERE COU_CLE = '1'
+                      WITH RS USE AND KEEP SHARE LOCKS
+                 END-EXEC
+              WHEN SJOU-VERROUILLER
+                 EXEC SQL
+                    SELECT CHAR(COU_DATE, ISO) INTO :H-JOU-DATE
+                      FROM TBSOCCOU
+                     WHERE COU_CLE = '1'
+                      WITH RS USE AND KEEP EXCLUSIVE LOCKS
+                 END-EXEC
+           END-EVALUATE
+           PERFORM 9000-RENDRE-COMPTE
+           IF SSQL-OK
+              MOVE H-JOU-DATE TO SISO-LONGUE
+              PERFORM 8100-RACCOURCIR-LA-DATE
+              MOVE SISO-COURTE TO SJOU-DATE
+           END-IF.
+
+       2000-CHERCHER-FERMEE.
+           MOVE SPACES TO SJOU-SUIVANTE
+           EXEC SQL
+              SELECT CHAR(JOU_SUIVANTE, ISO) INTO :H-JOU-SUIVANTE
+                FROM TBSOCJOU
+               WHERE JOU_DATE = :H-JOU-DATE
+           END-EXEC
+           PERFORM 9000-RENDRE-COMPTE
+           IF SSQL-OK
+              MOVE H-JOU-SUIVANTE TO SISO-LONGUE
+              PERFORM 8100-RACCOURCIR-LA-DATE
+              MOVE SISO-COURTE TO SJOU-SUIVANTE
+           END-IF.
+
+      *    LA FERMETURE EST INSCRITE, PUIS LA DATE AVANCE : LES DEUX OU
+      *    RIEN, CAR L'APPELANT ANNULE EN CAS D'ERREUR (SOC-RG-04).
+       3000-AVANCER.
+           MOVE SJOU-PASSAGE TO H-JOU-PASSAGE
+           MOVE SJOU-SUIVANTE TO SISO-COURTE
+           PERFORM 8000-ALLONGER-LA-DATE
+           MOVE SISO-LONGUE TO H-JOU-SUIVANTE
+           EXEC SQL
+              INSERT INTO TBSOCJOU
+                (JOU_DATE, JOU_SUIVANTE, JOU_PASSAGE, JOU_HEURE)
+              VALUES
+                (:H-JOU-DATE, :H-JOU-SUIVANTE, :H-JOU-PASSAGE,
+                 CURRENT TIMESTAMP)
+           END-EXEC
+           PERFORM 9000-RENDRE-COMPTE
+           IF SSQL-OK
+              EXEC SQL
+                 UPDATE TBSOCCOU
+                    SET COU_DATE = :H-JOU-SUIVANTE,
+                        COU_PASSAGE = :H-JOU-PASSAGE
+                  WHERE COU_CLE = '1' AND COU_DATE = :H-JOU-DATE
+              END-EXEC
+              PERFORM 9000-RENDRE-COMPTE
+           END-IF.
+
+       4000-OUVRIR.
+           MOVE SJOU-PASSAGE TO H-JOU-PASSAGE
+           EXEC SQL
+              INSERT INTO TBSOCCOU (COU_CLE, COU_DATE, COU_PASSAGE)
+              VALUES ('1', :H-JOU-DATE, :H-JOU-PASSAGE)
+           END-EXEC
+           PERFORM 9000-RENDRE-COMPTE.
+
+      *    LA DATE PASSE DE AAAAMMJJ A AAAA-MM-JJ.
+       8000-ALLONGER-LA-DATE.
+           SET SISO-ALLONGER TO TRUE
+           CALL 'SPSOCISO' USING SISO-PARMS.
+
+      *    ET INVERSEMENT. A ESPACES SI LA DATE EST ABSENTE.
+       8100-RACCOURCIR-LA-DATE.
+           SET SISO-RACCOURCIR TO TRUE
+           CALL 'SPSOCISO' USING SISO-PARMS.
+
+       9000-RENDRE-COMPTE.
+           MOVE SQLCODE TO SSQL-CODE
+           MOVE SQLSTATE TO SSQL-ETAT
+           CALL 'SPSOCSQL' USING SSQL-RESULTAT.
+
+       9900-REFUSER-LA-FONCTION.
+           SET SSQL-KO TO TRUE
+           MOVE 0 TO SSQL-CODE
+           MOVE SPACES TO SSQL-ETAT.

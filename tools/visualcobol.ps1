@@ -21,7 +21,7 @@ $lignes = @('@echo off', "call `"$vc\CreateEnv.bat`" >nul 2>&1",
 # INDD : ACCEPT lit le fichier SYSIN, comme sur z/OS, lignes de 200.
 foreach ($f in $modules + $tests) {
     $n = $f.BaseName
-    $lignes += "cobol `"$($f.FullName)`",$n.obj,$n.lst,nul DIALECT(ENTCOBOL) WARNINGS(3) NOOUTDD INDD(SYSIN 200 L) NOQUERY; >$n.log 2>&1"
+    $lignes += "cobol `"$($f.FullName)`",$n.obj,$n.lst,nul DIALECT(ENTCOBOL) CHARSET(ASCII) CHECKNUM WARNINGS(3) NOOUTDD INDD(SYSIN 200 L) NOQUERY; >$n.log 2>&1"
     $lignes += "if errorlevel 1 (echo ECHEC $n & type $n.log & exit /b 1)"
 }
 foreach ($f in $tests) {

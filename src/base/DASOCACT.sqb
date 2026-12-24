@@ -1,0 +1,216 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. DASOCACT.
+      *----------------------------------------------------------------*
+      * SOCLE - ACCES AUX DONNEES : ACTIONS SENSIBLES
+      * REGLES : SOC-RG-14, SOC-RG-18
+      * SOURCE : CONCEPTION DU SOCLE, SECTION 6
+      *
+      * LES CLES ET LES VALEURS SONT ENREGISTREES SANS ESPACES A DROITE.
+      *----------------------------------------------------------------*
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+           EXEC SQL INCLUDE SQLCA END-EXEC.
+       LOCAL-STORAGE SECTION.
+           EXEC SQL BEGIN DECLARE SECTION END-EXEC.
+       01  H-ACT-REF            PIC X(21).
+       01  H-ACT-TYPE           PIC X(3).
+       01  H-ACT-AGENT          PIC X(6).
+       01  H-ACT-CLE            PIC X(35).
+       01  H-ACT-PASSAGE        PIC S9(18) COMP-5.
+       01  H-DEC-VALIDEUR       PIC X(6).
+       01  H-REJ-MOTIF          PIC X(2).
+       01  H-DET-LIGNE          PIC S9(9) COMP-5.
+       01  H-DET-SENS           PIC X(1).
+       01  H-DET-OBJET          PIC X(16).
+       01  H-DET-DATE           PIC X(10).
+       01  H-DET-VALEUR         PIC X(50).
+           EXEC SQL END DECLARE SECTION END-EXEC.
+       COPY CPSOCISO.
+       LINKAGE SECTION.
+       COPY CPSOCACT.
+       COPY CPSOCSQL.
+       PROCEDURE DIVISION USING SACT-PARMS SSQL-RESULTAT.
+      *    UN NOMBRE N'EST LU QUE PAR LA FONCTION QUI S'EN SERT : POUR
+      *    LES AUTRES, IL PEUT ETRE VIDE (S0C7 SOUS Z/OS).
+       0000-PRINCIPAL.
+           MOVE SACT-REF TO H-ACT-REF
+           MOVE SACT-AGENT TO H-ACT-AGENT
+           MOVE SACT-CLE TO H-ACT-CLE
+           MOVE SACT-VALIDEUR TO H-DEC-VALIDEUR
+           EVALUATE TRUE
+              WHEN SACT-DEMANDER
+                 PERFORM 1000-DEMANDER
+              WHEN SACT-AJOUTER-DETAIL
+                 PERFORM 1100-AJOUTER-UN-DETAIL
+              WHEN SACT-RELIRE
+                 PERFORM 2000-RELIRE
+              WHEN SACT-CHERCHER-DEMANDE
+                 PERFORM 2100-CHERCHER-LA-DEMANDE
+              WHEN SACT-DETAIL-SUIVANT
+                 PERFORM 2200-LIRE-LE-DETAIL-SUIVANT
+              WHEN SACT-VALIDER
+                 PERFORM 3000-VALIDER
+              WHEN SACT-CHERCHER-VALIDATION
+                 PERFORM 3100-CHERCHER-LA-VALIDATION
+              WHEN SACT-REFUSER
+                 PERFORM 4000-REFUSER
+              WHEN OTHER
+                 PERFORM 9900-REFUSER-LA-FONCTION
+           END-EVALUATE
+           GOBACK.
+
+       1000-DEMANDER.
+           MOVE SACT-PASSAGE TO H-ACT-PASSAGE
+           MOVE SACT-TYPE TO H-ACT-TYPE
+           EXEC SQL
+              INSERT INTO TBSOCACT
+                (ACT_REF, ACT_TYPE, ACT_AGENT, ACT_CLE, ACT_PASSAGE)
+              VALUES
+                (:H-ACT-REF, :H-ACT-TYPE, :H-ACT-AGENT,
+                 RTRIM(:H-ACT-CLE), :H-ACT-PASSAGE)
+           END-EXEC
+           PERFORM 9000-RENDRE-COMPTE.
+
+       1100-AJOUTER-UN-DETAIL.
+           MOVE SACT-LIGNE TO H-DET-LIGNE
+           MOVE SACT-SENS TO H-DET-SENS
+           MOVE SACT-OBJET TO H-DET-OBJET
+           MOVE SACT-VALEUR TO H-DET-VALEUR
+           MOVE SACT-DATE TO SISO-COURTE
+           PERFORM 8000-ALLONGER-LA-DATE
+           MOVE SISO-LONGUE TO H-DET-DATE
+           EXEC SQL
+              INSERT INTO TBSOCDET
+                (DET_REF, DET_LIGNE, DET_SENS, DET_OBJET, DET_DATE,
+                 DET_VALEUR)
+              VALUES
+                (:H-ACT-REF, :H-DET-LIGNE, :H-DET-SENS, :H-DET-OBJET,
+                 :H-DET-DATE, RTRIM(:H-DET-VALEUR))
+           END-EXEC
+           PERFORM 9000-RENDRE-COMPTE.
+
+       2000-RELIRE.
+           EXEC SQL
+              SELECT A.ACT_REF, A.ACT_TYPE, A.ACT_AGENT, A.ACT_CLE,
+                     COALESCE(D.DEC_VALIDEUR, ' ')
+                INTO :H-ACT-REF, :H-ACT-TYPE, :H-ACT-AGENT,
+                     :H-ACT-CLE, :H-DEC-VALIDEUR
+                FROM TBSOCACT A
+                LEFT OUTER JOIN TBSOCDEC D ON D.DEC_REF = A.ACT_REF
+               WHERE A.ACT_REF = :H-ACT-REF
+           END-EXEC
+           PERFORM 2900-RENDRE-LA-DEMANDE.
+
+       2100-CHERCHER-LA-DEMANDE.
+           EXEC SQL
+              SELECT A.ACT_REF, A.ACT_TYPE, A.ACT_AGENT, A.ACT_CLE,
+                     COALESCE(D.DEC_VALIDEUR, ' ')
+                INTO :H-ACT-REF, :H-ACT-TYPE, :H-ACT-AGENT,
+                     :H-ACT-CLE, :H-DEC-VALIDEUR
+                FROM TBSOCACT A
+                LEFT OUTER JOIN TBSOCDEC D ON D.DEC_REF = A.ACT_REF
+               WHERE A.ACT_AGENT = :H-ACT-AGENT
+                 AND A.ACT_CLE = :H-ACT-CLE
+           END-EXEC
+           PERFORM 2900-RENDRE-LA-DEMANDE.
+
+       2200-LIRE-LE-DETAIL-SUIVANT.
+           MOVE SACT-LIGNE TO H-DET-LIGNE
+           MOVE 0 TO SACT-LIGNE
+           MOVE SPACES TO SACT-SENS
+           MOVE SPACES TO SACT-OBJET
+           MOVE SPACES TO SACT-DATE
+           MOVE SPACES TO SACT-VALEUR
+           EXEC SQL
+              SELECT DET_LIGNE, DET_SENS, DET_OBJET,
+                     CHAR(DET_DATE, ISO), DET_VALEUR
+                INTO :H-DET-LIGNE, :H-DET-SENS, :H-DET-OBJET,
+                     :H-DET-DATE, :H-DET-VALEUR
+                FROM TBSOCDET
+               WHERE DET_REF = :H-ACT-REF
+                 AND DET_LIGNE > :H-DET-LIGNE
+               ORDER BY DET_LIGNE
+               FETCH FIRST 1 ROW ONLY
+           END-EXEC
+           PERFORM 9000-RENDRE-COMPTE
+           IF SSQL-OK
+              MOVE H-DET-LIGNE TO SACT-LIGNE
+              MOVE H-DET-SENS TO SACT-SENS
+              MOVE H-DET-OBJET TO SACT-OBJET
+              MOVE H-DET-DATE TO SISO-LONGUE
+              PERFORM 8100-RACCOURCIR-LA-DATE
+              MOVE SISO-COURTE TO SACT-DATE
+              MOVE H-DET-VALEUR TO SACT-VALEUR
+           END-IF.
+
+       2900-RENDRE-LA-DEMANDE.
+           PERFORM 9000-RENDRE-COMPTE
+           MOVE SPACES TO SACT-TYPE
+           MOVE SPACES TO SACT-VALIDEUR
+           IF SSQL-OK
+              MOVE H-ACT-REF TO SACT-REF
+              MOVE H-ACT-TYPE TO SACT-TYPE
+              MOVE H-ACT-AGENT TO SACT-AGENT
+              MOVE H-ACT-CLE TO SACT-CLE
+              MOVE H-DEC-VALIDEUR TO SACT-VALIDEUR
+           END-IF.
+
+       3000-VALIDER.
+           MOVE SACT-PASSAGE TO H-ACT-PASSAGE
+           EXEC SQL
+              INSERT INTO TBSOCDEC
+                (DEC_REF, DEC_DEMANDEUR, DEC_VALIDEUR, DEC_CLE,
+                 DEC_PASSAGE)
+              VALUES
+                (:H-ACT-REF, :H-ACT-AGENT, :H-DEC-VALIDEUR,
+                 RTRIM(:H-ACT-CLE), :H-ACT-PASSAGE)
+           END-EXEC
+           PERFORM 9000-RENDRE-COMPTE.
+
+       3100-CHERCHER-LA-VALIDATION.
+           MOVE SPACES TO SACT-REF
+           MOVE SPACES TO SACT-AGENT
+           EXEC SQL
+              SELECT DEC_REF, DEC_DEMANDEUR
+                INTO :H-ACT-REF, :H-ACT-AGENT
+                FROM TBSOCDEC
+               WHERE DEC_VALIDEUR = :H-DEC-VALIDEUR
+                 AND DEC_CLE = :H-ACT-CLE
+           END-EXEC
+           PERFORM 9000-RENDRE-COMPTE
+           IF SSQL-OK
+              MOVE H-ACT-REF TO SACT-REF
+              MOVE H-ACT-AGENT TO SACT-AGENT
+           END-IF.
+
+       4000-REFUSER.
+           MOVE SACT-PASSAGE TO H-ACT-PASSAGE
+           MOVE SACT-MOTIF TO H-REJ-MOTIF
+           EXEC SQL
+              INSERT INTO TBSOCREJ
+                (REJ_PASSAGE, REJ_AGENT, REJ_CLE, REJ_MOTIF)
+              VALUES
+                (:H-ACT-PASSAGE, :H-ACT-AGENT, RTRIM(:H-ACT-CLE),
+                 :H-REJ-MOTIF)
+           END-EXEC
+           PERFORM 9000-RENDRE-COMPTE.
+
+      *    LA DATE PASSE DE AAAAMMJJ A AAAA-MM-JJ.
+       8000-ALLONGER-LA-DATE.
+           SET SISO-ALLONGER TO TRUE
+           CALL 'SPSOCISO' USING SISO-PARMS.
+
+      *    ET INVERSEMENT. A ESPACES SI LA DATE EST ABSENTE.
+       8100-RACCOURCIR-LA-DATE.
+           SET SISO-RACCOURCIR TO TRUE
+           CALL 'SPSOCISO' USING SISO-PARMS.
+
+       9000-RENDRE-COMPTE.
+           MOVE SQLCODE TO SSQL-CODE
+           MOVE SQLSTATE TO SSQL-ETAT
+           CALL 'SPSOCSQL' USING SSQL-RESULTAT.
+
+       9900-REFUSER-LA-FONCTION.
+           SET SSQL-KO TO TRUE
+           MOVE 0 TO SSQL-CODE
+           MOVE SPACES TO SSQL-ETAT.

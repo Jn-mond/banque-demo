@@ -4,7 +4,7 @@ SOC-RG-02;La date suivante est calculée, jamais saisie;1;en_cours
 SOC-RG-03;Fermer deux fois ne fait rien de plus;1;en_cours
 SOC-RG-04;Fermeture et ouverture ensemble;1;en_cours
 SOC-RG-05;Pas de fermeture tant qu'un traitement manque;1;en_cours
-SOC-RG-06;Date comptable d'une opération;1;a_faire
+SOC-RG-06;Date comptable d'une opération;1;en_cours
 SOC-RG-07;Un calendrier sans trou;1;en_cours
 SOC-RG-08;Un calendrier assez long;1;en_cours
 SOC-RG-09;Le passé du calendrier ne change pas;1;en_cours

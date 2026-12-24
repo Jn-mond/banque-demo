@@ -1,0 +1,137 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. DASOCPAR.
+      *----------------------------------------------------------------*
+      * SOCLE - ACCES AUX DONNEES : PARAMETRES
+      * REGLES : SOC-RG-10, SOC-RG-11, SOC-RG-12
+      * SOURCE : CONCEPTION DU SOCLE, SECTION 6
+      *
+      * AUCUNE VALEUR PAR DEFAUT : SANS VALEUR EN VIGUEUR, AUCUNE LIGNE.
+      *----------------------------------------------------------------*
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+           EXEC SQL INCLUDE SQLCA END-EXEC.
+       LOCAL-STORAGE SECTION.
+           EXEC SQL BEGIN DECLARE SECTION END-EXEC.
+       01  H-PAR-CODE           PIC X(16).
+       01  H-PAR-TYPE           PIC X(1).
+       01  H-PAR-MINI           PIC X(50).
+       01  H-PAR-MAXI           PIC X(50).
+       01  H-VAL-EFFET          PIC X(10).
+       01  H-VAL-VALEUR         PIC X(50).
+       01  H-VAL-ACTION         PIC X(21).
+           EXEC SQL END DECLARE SECTION END-EXEC.
+       COPY CPSOCISO.
+       LINKAGE SECTION.
+       COPY CPSOCPAR.
+       COPY CPSOCSQL.
+       PROCEDURE DIVISION USING SPAR-PARMS SSQL-RESULTAT.
+       0000-PRINCIPAL.
+           MOVE SPAR-CODE TO H-PAR-CODE
+           MOVE SPAR-DATE TO SISO-COURTE
+           PERFORM 8000-ALLONGER-LA-DATE
+           MOVE SISO-LONGUE TO H-VAL-EFFET
+           MOVE SPAR-VALEUR TO H-VAL-VALEUR
+           MOVE SPAR-ACTION TO H-VAL-ACTION
+           EVALUATE TRUE
+              WHEN SPAR-LIRE-DEFINITION
+                 PERFORM 1000-LIRE-LA-DEFINITION
+              WHEN SPAR-CHERCHER-TEXTE
+                 PERFORM 2000-CHERCHER-LE-TEXTE
+              WHEN SPAR-LIRE-EN-VIGUEUR
+                 PERFORM 3000-LIRE-LA-VALEUR
+              WHEN SPAR-AJOUTER
+                 PERFORM 4000-AJOUTER
+              WHEN SPAR-ANNULER
+                 PERFORM 5000-ANNULER
+              WHEN OTHER
+                 PERFORM 9900-REFUSER-LA-FONCTION
+           END-EVALUATE
+           GOBACK.
+
+       1000-LIRE-LA-DEFINITION.
+           MOVE SPACES TO SPAR-TYPE
+           MOVE SPACES TO SPAR-MINI
+           MOVE SPACES TO SPAR-MAXI
+           EXEC SQL
+              SELECT PAR_TYPE, COALESCE(PAR_MINI, ''),
+                     COALESCE(PAR_MAXI, '')
+                INTO :H-PAR-TYPE, :H-PAR-MINI, :H-PAR-MAXI
+                FROM TBSOCPAR
+               WHERE PAR_CODE = :H-PAR-CODE
+           END-EXEC
+           PERFORM 9000-RENDRE-COMPTE
+           IF SSQL-OK
+              MOVE H-PAR-TYPE TO SPAR-TYPE
+              MOVE H-PAR-MINI TO SPAR-MINI
+              MOVE H-PAR-MAXI TO SPAR-MAXI
+           END-IF.
+
+       2000-CHERCHER-LE-TEXTE.
+           EXEC SQL
+              SELECT LIS_VALEUR INTO :H-VAL-VALEUR
+                FROM TBSOCLIS
+               WHERE LIS_CODE = :H-PAR-CODE
+                 AND LIS_VALEUR = :H-VAL-VALEUR
+           END-EXEC
+           PERFORM 9000-RENDRE-COMPTE.
+
+       3000-LIRE-LA-VALEUR.
+           MOVE SPACES TO SPAR-EFFET
+           MOVE SPACES TO SPAR-VALEUR
+           MOVE SPACES TO SPAR-ACTION
+           EXEC SQL
+              SELECT CHAR(VAL_EFFET, ISO), VAL_VALEUR, VAL_ACTION
+                INTO :H-VAL-EFFET, :H-VAL-VALEUR, :H-VAL-ACTION
+                FROM TBSOCVAL
+               WHERE VAL_CODE = :H-PAR-CODE
+                 AND VAL_EFFET <= :H-VAL-EFFET
+               ORDER BY VAL_EFFET DESC
+               FETCH FIRST 1 ROW ONLY
+           END-EXEC
+           PERFORM 9000-RENDRE-COMPTE
+           IF SSQL-OK
+              MOVE H-VAL-EFFET TO SISO-LONGUE
+              PERFORM 8100-RACCOURCIR-LA-DATE
+              MOVE SISO-COURTE TO SPAR-EFFET
+              MOVE H-VAL-VALEUR TO SPAR-VALEUR
+              MOVE H-VAL-ACTION TO SPAR-ACTION
+           END-IF.
+
+       4000-AJOUTER.
+           EXEC SQL
+              INSERT INTO TBSOCVAL
+                (VAL_CODE, VAL_EFFET, VAL_VALEUR, VAL_ACTION)
+              VALUES
+                (:H-PAR-CODE, :H-VAL-EFFET, RTRIM(:H-VAL-VALEUR),
+                 :H-VAL-ACTION)
+           END-EXEC
+           PERFORM 9000-RENDRE-COMPTE.
+
+      *    L'ACTION QUI ANNULE EST LA TRACE (TBSOCACT ET TBSOCDET).
+       5000-ANNULER.
+           EXEC SQL
+              DELETE FROM TBSOCVAL
+               WHERE VAL_CODE = :H-PAR-CODE
+                 AND VAL_EFFET = :H-VAL-EFFET
+           END-EXEC
+           PERFORM 9000-RENDRE-COMPTE.
+
+      *    LA DATE PASSE DE AAAAMMJJ A AAAA-MM-JJ.
+       8000-ALLONGER-LA-DATE.
+           SET SISO-ALLONGER TO TRUE
+           CALL 'SPSOCISO' USING SISO-PARMS.
+
+      *    ET INVERSEMENT. A ESPACES SI LA DATE EST ABSENTE.
+       8100-RACCOURCIR-LA-DATE.
+           SET SISO-RACCOURCIR TO TRUE
+           CALL 'SPSOCISO' USING SISO-PARMS.
+
+       9000-RENDRE-COMPTE.
+           MOVE SQLCODE TO SSQL-CODE
+           MOVE SQLSTATE TO SSQL-ETAT
+           CALL 'SPSOCSQL' USING SSQL-RESULTAT.
+
+       9900-REFUSER-LA-FONCTION.
+           SET SSQL-KO TO TRUE
+           MOVE 0 TO SSQL-CODE
+           MOVE SPACES TO SSQL-ETAT.

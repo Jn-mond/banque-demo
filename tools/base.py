@@ -27,7 +27,7 @@ class ErreurBase(RuntimeError):
     pass
 
 
-def db2(texte: str, *options: str) -> tuple[int, str]:
+def db2(texte: str, *options: str, depuis: Path | None = None) -> tuple[int, str]:
     """Lance des ordres dans une session neuve, refermée à la fin."""
     env = {**os.environ, "DB2DBDFT": "AUCUNE", "DB2CLP": "**$$**"}
     with tempfile.TemporaryDirectory() as dossier:
@@ -35,7 +35,7 @@ def db2(texte: str, *options: str) -> tuple[int, str]:
         fichier.write_text(texte, encoding="ascii")
         try:
             fin = subprocess.run(["db2", *options, "-t", "-f", str(fichier)], env=env, capture_output=True,
-                                 stdin=subprocess.DEVNULL, timeout=300)
+                                 stdin=subprocess.DEVNULL, timeout=300, cwd=depuis)
         finally:
             # TERMINATE valide ce qui est en cours : annuler d'abord ce que les ordres n'ont pas validé.
             for ordre in ("rollback", "terminate"):
@@ -48,10 +48,10 @@ def verifier_nom(base: str) -> None:
         raise ErreurBase(f"nom de base refusé : {base}")
 
 
-def executer(base: str, ordres: str, *options: str) -> str:
+def executer(base: str, ordres: str, *options: str, depuis: Path | None = None) -> str:
     """Ordres dans la base nommée, sans validation automatique. Une erreur annule tout."""
     verifier_nom(base)
-    code, sortie = db2(f"CONNECT TO {base};\n{ordres}\n", "+c", "-s", *options)
+    code, sortie = db2(f"CONNECT TO {base};\n{ordres}\n", "+c", "-s", *options, depuis=depuis)
     if code >= ERREUR:
         raise ErreurBase(f"{base} : ordre refusé, rien n'est validé\n{sortie}")
     return sortie

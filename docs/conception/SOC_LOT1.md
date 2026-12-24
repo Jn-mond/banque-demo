@@ -163,6 +163,7 @@ Précisions fixées à l'étape 2 de la construction :
 - Un code agent a exactement six caractères, lettres majuscules ou chiffres : `agt001` et `AGT001` ne peuvent pas passer pour deux personnes.
 - Un compteur contrôlé au maximum est décimal (`COMP-3`). En binaire (`COMP`), le dépassement dépend de l'option `TRUNC` du compilateur : un test l'a montré.
 - Un compte rendu refusé a un numéro unique dans tout le socle : le motif gardé dans `TBSOCREJ` se comprend sans connaître le programme.
+
 ### Accès aux données, avec SQL
 
 | Nom | Fonctions |
@@ -182,6 +183,16 @@ Règles communes à ces modules :
 1. Un module ne décide rien. Il rend un compte rendu : `00` fait, `04` aucune ligne, `08` doublon, `12` erreur. Le programme choisit la suite.
 2. Seul `DASOCCNX` valide ou annule. Un module n'est jamais relancé seul.
 3. Le code SQL et l'état SQL d'une erreur sont rendus au programme, qui les écrit dans son compte rendu.
+
+Précisions fixées à l'étape 4 de la construction :
+
+- `SPSOCSQL` traduit le code SQL en compte rendu, au même endroit pour tous les modules. Un avertissement de Db2 donne `12` : il n'est jamais ignoré. `SPSOCISO` passe une date de `AAAAMMJJ` à `AAAA-MM-JJ`, et inversement.
+- Un module ne lit un nombre que dans la fonction qui s'en sert. L'appelant laisse les autres vides, et copier un nombre vide arrêterait le programme sous z/OS (S0C7).
+- Sans ligne trouvée, une zone rendue est vidée : elle ne garde jamais une ancienne valeur.
+- Une fonction inconnue rend `12`, sans toucher à la base.
+- `DASOCCNX` refuse une base qui n'a pas le nom demandé, pas la bonne version, ou qui convertit les caractères. Il ferme alors la connexion. Le mot de passe est effacé de la mémoire après usage.
+- Les variables hôtes sont en `LOCAL-STORAGE` : elles repartent de zéro à chaque appel.
+- Retenir la journée se fait par `WITH RS USE AND KEEP SHARE LOCKS`, la verrouiller par `EXCLUSIVE LOCKS`. Le verrou dure jusqu'à la validation ou l'annulation.
 
 ## 7. Déroulement
 
@@ -371,6 +382,10 @@ Essais du 23/12/2026 sur Db2 12.1.4, dans une base jetable supprimée ensuite, a
 
 Étape 3, 24/12/2026 : les 17 tables, les 33 déclencheurs, les droits de `SOCEXE` et l'absence de droit pour `PUBLIC` sont vérifiés par `tests/python/test_base.py`, dans une base jetable. Chaque barrière a aussi été retirée ou affaiblie, une à une, pour vérifier que les tests s'en aperçoivent.
 
+Étape 4, 24/12/2026 : les neuf modules `DA` passent les 51 tests de `tests/python/test_acces.py` avec Visual COBOL sur le poste, puis avec GnuCOBOL 3.1.2 dans un conteneur, sous le compte `SOCEXE`. Deux cas sont maintenant prouvés : une opération et une fermeture en même temps (C-02), et un traitement qui démarre pendant la fermeture (C-12). 41 erreurs ont été mises une à une dans les modules : les tests les voient toutes.
+
+GnuCOBOL a montré un défaut que Visual COBOL laissait passer : trois modules copiaient un nombre vide. Il est corrigé, et l'option `CHECKNUM` de Visual COBOL fait maintenant le même contrôle sur le poste.
+
 Essai de GnuCOBOL avec Db2, 24/12/2026. Db2 12.1.4 dans un conteneur, GnuCOBOL 3.1.2 dans un autre, base créée par `tools/base.py`, connexion de `SOCEXE` par le réseau avec son mot de passe.
 
 | Cas | Résultat |
@@ -387,6 +402,8 @@ Ce qu'il faut pour que cela marche :
 
 - précompiler avec `TARGET IBMCOB` et compiler avec les copies `include/cobol_a`. La cible `MFCOB`, celle de Visual COBOL, demande une fonction de Micro Focus que GnuCOBOL n'a pas. Le même source `.sqb` est donc précompilé une fois par compilateur, chacun avec son module dans la base ;
 - lier avec `-Wl,--no-as-needed -ldb2`, sinon la bibliothèque Db2 est écartée ;
+- ne pas définir `DB2PATH` sous Linux : cette variable de Windows bloque la commande `db2` sans message ;
+- écrire `CHARSET(ASCII)` pour Visual COBOL : le dialecte Enterprise COBOL travaille sinon en EBCDIC, et les modules qui portent le code de Db2 en ASCII. Ces modules sont compilés sans ce dialecte (D-13) ;
 - côté client, une instance Db2 avec ses dossiers `lib64`, `msg`, `conv` et `security64`, et un fichier `db2dsdriver.cfg` qui nomme la base et son adresse.
 
 IBM ne cite pas GnuCOBOL parmi les compilateurs pris en charge : à chaque nouvelle version de Db2 ou de GnuCOBOL, ces cas sont à rejouer.
@@ -394,5 +411,5 @@ IBM ne cite pas GnuCOBOL parmi les compilateurs pris en charge : à chaque nouve
 Reste à prouver pendant la construction :
 
 - GnuCOBOL avec Db2 dans la CI de GitHub, quand le dépôt sera publié ;
-- la date retenue au début d'un traitement (C-12) et le contrôle des envois écrits (C-13) ;
+- le contrôle des envois écrits (C-13) ;
 - le SQL sur un vrai z/OS, en phase 8. IBM documente la [fonction `HASH`](https://www.ibm.com/docs/SSEPEK_12.0.0/sqlref/src/tpc/db2z_bif_hash.html) pour Db2 z/OS, mais nous ne l'y avons pas essayée.
