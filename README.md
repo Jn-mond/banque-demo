@@ -11,6 +11,8 @@ Banque de démonstration en COBOL, construite périmètre par périmètre. Toute
 | [Spécification du socle, lot 1](docs/specs/SOC_LOT1.md) | Date comptable, calendrier, paramètres, échanges, traces, normes communes. Validée |
 | [Conception du socle, lot 1](docs/conception/SOC_LOT1.md) | Tables, droits, programmes, fichiers, tests, ordre de construction. Validée |
 | [Spécification du référentiel, lot 1](docs/specs/REF_LOT1.md) | Personnes, comptes, mandataires, blocages, clôture. Validée |
+| [Livrer une version](docs/LIVRAISON.md) | Archive, recette, approbation, réglages GitHub |
+| [Journal des versions](CHANGELOG.md) | Contenu et limites de chaque version |
 | [Modèle de spécification](docs/modeles/SPECIFICATION.md) | À copier pour chaque lot |
 
 Les textes de référence de l'EPC, du CFONB, de SWIFT et de l'ISO ne sont pas dans le dépôt : leurs droits sont réservés.
