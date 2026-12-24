@@ -5,7 +5,6 @@ actions de la journée ouverte. Rien ne s'efface : chaque test prend ses propres
 à lui quand il compte les envois. Un refus est prouvé par l'état de la base, identique avant et après.
 """
 
-import itertools
 import os
 import time
 from datetime import date, timedelta
@@ -15,70 +14,25 @@ import pytest
 import acces
 import base as outil
 from pilote_programmes import (
-    Compte,
-    Lancement,
+    DERNIERE_FIN,
+    ETAT,
+    Banque,
     action,
     construire_avec_pannes,
     detail,
+    echouer_partout,
+    ecrit,
     entete,
     fin,
+    jours,
     octets,
+    ouvre,
 )
 
 BASE = "SOCACTIO"
 PROGRAMME = acces.RACINE / "src/batch/PGSOCACT.cbl"
 OUVERTE, DEMAIN = "20261223", "20261224"
 PREMIER, NB_JOURS = date(2026, 12, 21), 4000
-# Le contenu des tables, sans les traces de passage : un refus ne doit rien y changer.
-ETAT = """
-SELECT 'ACT ' CONCAT ACT_REF CONCAT ACT_TYPE CONCAT ACT_AGENT CONCAT ACT_CLE FROM SOC.TBSOCACT
-UNION ALL SELECT 'DET ' CONCAT DET_REF CONCAT DIGITS(DET_LIGNE) CONCAT DET_SENS CONCAT DET_OBJET
-  CONCAT CHAR(DET_DATE, ISO) CONCAT DET_VALEUR FROM SOC.TBSOCDET WHERE DET_LIGNE < 20
-UNION ALL SELECT 'DET ' CONCAT DET_REF CONCAT CHAR(COUNT(*)) FROM SOC.TBSOCDET GROUP BY DET_REF
-UNION ALL SELECT 'DEC ' CONCAT DEC_REF CONCAT DEC_DEMANDEUR CONCAT DEC_VALIDEUR CONCAT DEC_CLE FROM SOC.TBSOCDEC
-UNION ALL SELECT 'VAL ' CONCAT VAL_CODE CONCAT CHAR(VAL_EFFET, ISO) CONCAT VAL_VALEUR FROM SOC.TBSOCVAL
-UNION ALL SELECT 'ATT ' CONCAT ATT_TRAIT CONCAT CHAR(ATT_DEBUT, ISO) CONCAT COALESCE(CHAR(ATT_FIN, ISO), '')
-  FROM SOC.TBSOCATT
-UNION ALL SELECT 'CAL ' CONCAT CAL_OUVRE CONCAT CHAR(COUNT(*)) CONCAT CHAR(MIN(CAL_DATE), ISO)
-  CONCAT CHAR(MAX(CAL_DATE), ISO) CONCAT CHAR(SUM(BIGINT(DAYS(CAL_DATE)))) FROM SOC.TBSOCCAL GROUP BY CAL_OUVRE
-UNION ALL SELECT 'COU ' CONCAT CHAR(COU_DATE, ISO) FROM SOC.TBSOCCOU
-UNION ALL SELECT 'CPT ' CONCAT CHAR(CPT_DATE, ISO) CONCAT CHAR(CPT_DERNIER) FROM SOC.TBSOCCPT
-UNION ALL SELECT 'ENV ' CONCAT ENV_CONTRAT CONCAT ENV_EMETTEUR CONCAT CHAR(ENV_NUMERO) CONCAT CHAR(ENV_DATE, ISO)
-  FROM SOC.TBSOCENV
-"""
-# Le dernier passage : date, code, enregistrements lus, lignes écrites.
-DERNIERE_FIN = """
-SELECT COALESCE(CHAR(PAS_DATE, ISO), '-') CONCAT ' ' CONCAT RTRIM(CHAR(FIN_CODE)) CONCAT ' ' CONCAT RTRIM(CHAR(FIN_LUS))
-  CONCAT ' ' CONCAT RTRIM(CHAR(FIN_ECRITS)) FROM SOC.TBSOCPAS JOIN SOC.TBSOCFIN ON FIN_NUMERO = PAS_NUMERO
-  WHERE PAS_NUMERO = (SELECT MAX(PAS_NUMERO) FROM SOC.TBSOCPAS)
-"""
-
-
-def paques(annee: int) -> date:
-    """Calcul de Gauss : une autre méthode que celle de SPSOCFET."""
-    a, b, c = annee % 19, annee % 4, annee % 7
-    k = annee // 100
-    m = (15 - (13 + 8 * k) // 25 + k - k // 4) % 30
-    n = (4 + k - k // 4) % 7
-    d = (19 * a + m) % 30
-    e = (2 * b + 4 * c + 6 * d + n) % 7
-    jour = date(annee, 3, 22) + timedelta(d + e)
-    if (d, e) == (29, 6) or ((d, e) == (28, 6) and (11 * m + 11) % 30 < 19):
-        jour -= timedelta(7)
-    return jour
-
-
-def ouvre(jour: date) -> str:
-    ferme = jour.weekday() > 4 or (jour.month, jour.day) in ((1, 1), (5, 1), (12, 25), (12, 26))
-    return "N" if ferme or (jour - paques(jour.year)).days in (-2, 1) else "O"
-
-
-def ecrit(jour: date) -> str:
-    return jour.strftime("%Y%m%d")
-
-
-def jours(debut: date, nombre: int) -> list[str]:
-    return [detail(ecrit(j), ouvre(j)) for j in (debut + timedelta(n) for n in range(nombre))]
 
 
 def sql(ordres: str) -> None:
@@ -87,45 +41,6 @@ def sql(ordres: str) -> None:
 
 def etat() -> list[str]:
     return [ligne.rstrip() for ligne in outil.lignes(BASE, ETAT)]
-
-
-class Banque:
-    """Lance le programme, et tient le numéro d'envoi de chaque émetteur : un envoi refusé reste attendu."""
-
-    def __init__(self, dossier):
-        self.dossier, self.numeros, self.cles = dossier, {}, itertools.count(1)
-        self.executable = self.a_pannes = None
-
-    def lancer(self, contenu: bytes | None, panne: str = "", base: str = BASE, **fichiers) -> Lancement:
-        executable = self.a_pannes if panne else self.executable
-        return Lancement(executable, base, self.dossier, panne, SOCDEM=contenu, **fichiers)
-
-    def fichier(self, *corps: str, emetteur="VIR", **champs) -> bytes:
-        numero = self.numeros.get(emetteur, 0) + 1
-        return octets(entete(**{"numero": numero, "emetteur": emetteur, **champs}), *corps, fin(len(corps)))
-
-    def envoyer(self, *corps: str, emetteur="VIR", **champs) -> Compte:
-        compte = self.lancer(self.fichier(*corps, emetteur=emetteur, **champs)).compte()
-        if compte.code in (0, 4):
-            self.numeros[emetteur] = self.numeros.get(emetteur, 0) + 1
-        return compte
-
-    def cle(self) -> str:
-        return f"C{next(self.cles)}"
-
-    def demander(self, genre: str, *details: str, **champs) -> Compte:
-        return self.envoyer(action(genre=genre, **{"cle": self.cle(), **champs}), *details)
-
-    def valider(self, genre: str, reference: str, **champs) -> Compte:
-        champs = {"agent": "AGT002", "cle": self.cle(), **champs}
-        return self.envoyer(action("V", genre=genre, ref=reference, **champs))
-
-    def appliquer(self, genre: str, *details: str) -> None:
-        """Demande et validation, sans refus."""
-        demande = self.demander(genre, *details)
-        assert demande.code in (0, 4), demande
-        validation = self.valider(genre, demande.reference)
-        assert validation.code in (0, 4), validation
 
 
 @pytest.fixture(scope="module")
@@ -137,7 +52,7 @@ def banque(tmp_path_factory):
         outil.db2(f"UPDATE DB CFG FOR {BASE} USING LOCKTIMEOUT 8;\nACTIVATE DATABASE {BASE};\n")
         outil.installer(BASE)
         dossier = tmp_path_factory.mktemp("actions")
-        banque = Banque(dossier)
+        banque = Banque(dossier, BASE)
         modules = [dossier / f"{module}.cbl" for module in acces.precompiler(BASE, dossier)]
         banque.executable = acces.compiler(PROGRAMME, modules, dossier)
         banque.a_pannes = construire_avec_pannes(PROGRAMME, modules, dossier / "pannes")
@@ -157,22 +72,7 @@ def ecrire_les_envois() -> None:
 
 
 def panne_partout(banque, contenu: bytes) -> None:
-    """Le programme échoue à chaque appel de la base, l'un après l'autre : code 12, et rien n'a changé."""
-    avant = etat()
-    nombre = 0
-    for numero in itertools.count(1):
-        compte = banque.lancer(contenu, f"E{numero:05}").compte()
-        if compte.appels < numero:
-            break
-        nombre += 1
-        # Seule la déconnexion, une fois tout validé, peut échouer sans rien changer au résultat.
-        if compte.code != 12:
-            assert compte.appels == numero, (numero, compte)
-            return
-        # Les fonctions V : verrou de la journée, validation de l'action, et surtout validation finale.
-        if numero > 2 and f"APPEL {numero:05} V" in compte.lignes:
-            assert etat() == avant, numero
-    raise AssertionError(f"la fin normale n'a jamais été atteinte en {nombre} appels")
+    echouer_partout(etat, lambda panne: banque.lancer(contenu, panne))
 
 
 # --- Fichier et connexion
@@ -428,11 +328,13 @@ def test_les_regles_sont_controlees_a_nouveau_a_la_validation(banque):
 @pytest.mark.regle("SOC-RG-09", "SOC-RG-07")
 def test_fermer_un_jour(banque):
     """Accepté et signalé, à la demande comme à la validation ; le jour ouvert ne change plus."""
-    for jour in ("20270104", DEMAIN):
+    # Le contrat JOURNEE porte le jour ouvrable suivant : si c'est lui qui change, un envoi le redit.
+    for jour, envois in (("20270104", 1), (DEMAIN, 2)):
         demande = banque.demander("CAL", detail(jour, "N"))
         assert demande.code == 4 and any(jour in ligne and "ECART" in ligne for ligne in demande.lignes), demande
         validation = banque.valider("CAL", demande.reference)
         assert validation.code == 4 and any("ECART" in ligne for ligne in validation.lignes), validation
+        assert sum(ligne.startswith("ENV JOURNEE") for ligne in etat()) == envois
         ecrire_les_envois()
     refus = banque.demander("CAL", detail(OUVERTE, "N"))
     assert (refus.code, refus.motif) == (12, "50")

@@ -214,6 +214,13 @@ Après une annulation, la fin du passage est écrite dans une transaction à par
 
 L'étape 4 précède l'étape 7. Un traitement qui a noté son début avant l'étape 4 est vu à l'étape 7. Un traitement qui démarre après attend la fin de la fermeture, puis reçoit la nouvelle date.
 
+Précisions fixées à l'étape 6 de la construction :
+
+- Tous les traitements qui manquent sont nommés, avec leur raison : `ABSENT`, `SANS FIN`, ou le code rendu.
+- La durée minimale du calendrier est celle en vigueur le jour qui s'ouvre. Sans valeur, la fermeture est refusée.
+- `PGSOCFER` ne doit pas être déclaré traitement attendu : il se verrait lui-même « sans fin », et la journée ne fermerait jamais.
+- Les motifs 90 à 98 viennent de `SPSOCCLO`. S'y ajoutent 66, `SOCPRM` absent, incomplet ou avec autre chose que la date ; 67, aucune valeur de `CAL-JOURS-MINI` ; 39, plus de numéro d'envoi. Le motif est dans le compte rendu du programme ; la base garde le passage et son code 12.
+
 ### `PGSOCACT`, action sensible
 
 | Étape | Demande | Validation |
@@ -262,6 +269,14 @@ Il retient la journée ouverte en partage, lit le dernier numéro d'envoi de cha
 
 Le programme écrit sous un nom provisoire. Le script de lancement ne donne le nom définitif que si le code retour est 0 ou 4. Sur z/OS, `DISP=(NEW,CATLG,DELETE)` a le même effet. Si le changement de nom échoue, le script rend 12 et la chaîne s'arrête : on relance `PGSOCEMI`.
 
+Précisions fixées à l'étape 6 de la construction :
+
+- Ce script est `tools/journee.py`. `fermer` lance `PGSOCFER` puis `PGSOCEMI`, `emettre` lance `PGSOCEMI` seul. `CALENDRIER` paraît avant `JOURNEE` : quand la nouvelle journée est annoncée, son calendrier est déjà là.
+- La date de l'en-tête est celle de l'envoi, pas celle du passage.
+- **Un même numéro garde toujours le même contenu.** `JOURNEE` porte le jour ouvrable suivant : si une action sur le calendrier le change, `PGSOCACT` réserve aussi un nouvel envoi `JOURNEE`. Il faut donc que le précédent soit écrit (motif 28).
+- Avant la première ouverture, il n'y a pas de ligne à retenir. La lecture garde quand même un verrou d'intention sur la table : une action sensible, qui la verrouille en entier, attend. Un test le vérifie.
+- Motifs : 62, un fichier ne peut pas être écrit, avec son code `FILE STATUS` ; 37, jour ouvrable précédent inconnu.
+
 ## 8. Fichiers
 
 Enregistrements de longueur fixe, sans séparateur, comme dans `VirementSepa`. Une date s'écrit `AAAAMMJJ`. Une zone de réserve est à espaces, et n'est jamais contrôlée à la lecture (SOC-RG-16).
@@ -292,7 +307,7 @@ Enregistrements de longueur fixe, sans séparateur, comme dans `VirementSepa`. U
 | Type, `1` | 1 | `X(1)` |
 | Date comptable ouverte | 2 à 9 | `9(8)` |
 | Jour ouvrable précédent | 10 à 17 | `9(8)` |
-| Jour ouvrable suivant | 18 à 25 | `9(8)` |
+| Jour ouvrable suivant, `00000000` si le calendrier n'en a pas encore | 18 à 25 | `9(8)` |
 | Réserve | 26 à 80 | |
 
 ### `CALENDRIER` 1.0, 80 caractères, un enregistrement par jour
@@ -334,6 +349,8 @@ Nom de la base en 1 à 8, compte en 9 à 16, mot de passe en 17 à 80. Compte à
 ### `SOCPRM`, 80 caractères, un enregistrement
 
 Date à fermer en 1 à 8, réserve ensuite. Le lancement la recopie du dernier fichier `JOURNEE` reçu, jamais de l'horloge. Une relance garde la même.
+
+Un seul enregistrement, et rien après la date : ce fichier est écrit par notre lancement, un caractère de trop est donc une erreur (motif 66).
 
 ## 9. Règles, composants et tests
 
@@ -422,6 +439,15 @@ Essais du 23/12/2026 sur Db2 12.1.4, dans une base jetable supprimée ensuite, a
 - **C-13** : la validation est refusée tant que l'envoi précédent n'est pas noté écrit.
 - 63 erreurs ont été mises une à une dans le programme. Neuf n'étaient pas vues : des tests ont été ajoutés, et toutes le sont maintenant. Une 64e ne changeait aucun résultat : le contrôle en double a été retiré.
 
+Étape 6, 24/12/2026 : `PGSOCFER`, `PGSOCEMI` et le lanceur `tools/journee.py` passent les tests de `tests/python/test_pgsocfer.py` avec Visual COBOL sur le poste, puis avec GnuCOBOL 3.1.2 dans un conteneur, sous le compte `SOCEXE`. Le programme témoin passe donc toute la chaîne : `PGSOCACT` installe la banque, puis les journées du 23/12/2026 au 04/01/2027 ferment et leurs fichiers paraissent. Chaque fichier est comparé octet par octet à un fichier calculé par le test.
+
+- **Relances** : dix de suite, fichiers identiques, date inchangée. Arrêt après la validation, avant le fichier : la relance l'écrit.
+- **Pannes** : la base échoue à chaque appel des deux programmes, l'un après l'autre. Fermeture tuée avant la validation, réponse perdue, sortie impossible, validation refusée après l'écriture, programme arrêté brutalement : code 12, et l'ancien fichier reste seul visible.
+- **Disque plein** : essayé sous Linux seulement, avec `/dev/full`.
+- **En même temps** : deux fermetures, l'une ferme (0 ou 4), l'autre attend et rend 0. Une fermeture attend la fin de `PGSOCEMI`.
+- **C-13** est maintenant prouvé avec le vrai `PGSOCEMI`.
+- 55 erreurs ont été mises une à une dans les programmes et le lanceur. Les tests en voient 54 ; plusieurs ont été ajoutés pour cela. La dernière portait sur un verrou inutile, qui a été retiré.
+
 GnuCOBOL a montré un défaut que Visual COBOL laissait passer : trois modules copiaient un nombre vide. Il est corrigé, et l'option `CHECKNUM` de Visual COBOL fait maintenant le même contrôle sur le poste.
 
 Essai de GnuCOBOL avec Db2, 24/12/2026. Db2 12.1.4 dans un conteneur, GnuCOBOL 3.1.2 dans un autre, base créée par `tools/base.py`, connexion de `SOCEXE` par le réseau avec son mot de passe.
@@ -449,6 +475,6 @@ IBM ne cite pas GnuCOBOL parmi les compilateurs pris en charge : à chaque nouve
 Reste à prouver pendant la construction :
 
 - GnuCOBOL avec Db2 dans la CI de GitHub, quand le dépôt sera publié ;
-- le contrôle des envois écrits (C-13) avec le vrai `PGSOCEMI` : à l'étape 5, les tests notent l'envoi à sa place ;
+- une erreur vue seulement à la clôture d'un fichier : `PGSOCEMI` la contrôle, mais aucun essai ne la provoque, car ici l'écriture échoue avant ;
 - le motif 39, plus de numéro d'envoi : il faudrait 999 999 999 envois, aucun test ne le provoque ;
 - le SQL sur un vrai z/OS, en phase 8. IBM documente la [fonction `HASH`](https://www.ibm.com/docs/SSEPEK_12.0.0/sqlref/src/tpc/db2z_bif_hash.html) pour Db2 z/OS, mais nous ne l'y avons pas essayée.
