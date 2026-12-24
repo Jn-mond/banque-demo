@@ -1,5 +1,8 @@
 """Les noms et les préfixes respectent la norme, et le contrôle voit chaque écart."""
 
+import re
+from pathlib import Path
+
 import pytest
 
 import normes
@@ -95,3 +98,18 @@ def test_chaque_ecart_de_forme_est_vu(tmp_path, nom, contenu, ecart):
 def test_un_compte_rendu_a_un_numero_unique():
     codes = [code for copie in COPIES for code in normes.comptes_rendus(copie.read_text()) if code != "00"]
     assert len(codes) > 40 and sorted({c for c in codes if codes.count(c) > 1}) == []
+
+
+@pytest.mark.technique("Un fichier de tests Db2 oublié dans la CI ne serait jamais lancé, sans que rien ne le dise")
+def test_chaque_serie_db2_est_dans_la_ci():
+    racine = Path(__file__).resolve().parents[2]
+    demandent_db2 = {
+        c.stem
+        for c in (racine / "tests/python").glob("test_*.py")
+        if c.name != Path(__file__).name and re.search(r"SOC_DB2|banque_jetable", c.read_text(encoding="utf-8"))
+    }
+    assert "test_base" in demandent_db2
+    lots = re.findall(r"^ {10}- (test_.*)$", (racine / ".github/workflows/ci.yml").read_text(encoding="utf-8"), re.M)
+    assert sorted(" ".join(lots).split()) == sorted(demandent_db2)
+    par_defaut = re.search(r"set -- (test_.*)", (racine / "tests/db2/series.sh").read_text(encoding="utf-8"))
+    assert sorted(par_defaut[1].split()) == sorted(demandent_db2)

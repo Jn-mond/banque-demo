@@ -76,3 +76,37 @@ jobs:
 
       - name: Matrice de traçabilité à jour
         run: make trace && git diff --exit-code docs/tracabilite.md
+
+  series-db2:
+    # Accès à la base, programmes et chaîne complète, avec une vraie base Db2.
+    # Une machine par lot : des séries simultanées fausseraient les durées.
+    # Le même script se lance sur un poste : bash tests/db2/lancer.sh
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        series:
+          - test_base test_acces
+          - test_pgsocact
+          - test_pgsocfer test_simultaneite
+          - test_soixante_journees
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Tests avec Db2 et GnuCOBOL
+        run: bash tests/db2/lancer.sh ${{ matrix.series }}
+
+  tester-avec-db2:
+    # Un seul résultat à exiger dans la protection de main : tous les lots
+    # doivent avoir réussi. Sans always(), un échec le ferait sauter, et
+    # GitHub compte un contrôle sauté comme réussi.
+    needs: series-db2
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Tous les lots ont réussi
+        env:
+          RESULTAT: ${{ needs.series-db2.result }}
+        run: test "$RESULTAT" = success

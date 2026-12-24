@@ -434,7 +434,7 @@ Aucune. Les choix suivants ont été validés le 23/12/2026 : ce sont des décis
 - [x] 60 journées simulées de suite, fêtes de fin d'année et de Pâques comprises, sans intervention
 - [x] La preuve technique de la section 13 est faite
 
-Vérifiés le 24/12/2026 sur le poste et en conteneur. Restent hors de cette preuve : la CI de GitHub, tant que le dépôt n'est pas publié, et z/OS. Détail dans la conception, section 11.
+Vérifiés le 24/12/2026 sur le poste et en conteneur. La CI de GitHub les rejoue à chaque PR, avec Db2 et GnuCOBOL. z/OS reste hors de cette preuve. Détail dans la conception, section 11.
 
 ## 12. Normes communes
 
