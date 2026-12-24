@@ -35,7 +35,8 @@ def test_programmes(chemin):
 
 
 def test_un_composant_appele_a_son_propre_objet():
-    objets = [c.stem[2:] for c in SOURCES if c.stem[:2] in ("PG", "SP", "DA")]
+    # Un programme principal n'est pas appelé : PGSOCACT se sert de DASOCACT, et de sa copie CPSOCACT.
+    objets = [c.stem[2:] for c in SOURCES if c.stem[:2] in ("SP", "DA")]
     assert len(objets) == len(set(objets))
 
 

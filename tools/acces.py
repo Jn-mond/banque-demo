@@ -68,9 +68,9 @@ def environnement() -> dict[str, str]:
     return env
 
 
-def compiler(modules: list[str], dossier: Path) -> Path:
-    """Compile et lie le pilote avec les modules d'accès et les sous-programmes."""
-    sources = [PILOTE, *sorted((RACINE / "src/cobol").glob("*.cbl")), *(dossier / f"{m}.cbl" for m in modules)]
+def compiler(programme: Path, modules: list[Path], dossier: Path) -> Path:
+    """Compile et lie un programme principal avec les modules produits par Db2 et les sous-programmes."""
+    sources = [programme, *sorted((RACINE / "src/cobol").glob("*.cbl")), *modules]
     if not WINDOWS:
         # DB2_HOME vient de db2profile. DB2PATH est propre à Windows : défini sous Linux, il bloque la commande db2.
         db2 = Path(os.environ["DB2_HOME"])
@@ -86,7 +86,7 @@ def compiler(modules: list[str], dossier: Path) -> Path:
                 "-I",
                 str(db2 / "include/cobol_a"),
                 "-o",
-                str(dossier / "PGSOCAPB"),
+                str(dossier / programme.stem),
                 "-L",
                 str(db2 / "lib64"),
                 "-Q",
@@ -96,7 +96,7 @@ def compiler(modules: list[str], dossier: Path) -> Path:
             ],
             dossier,
         )
-        return dossier / "PGSOCAPB"
+        return dossier / programme.stem
     vc, db2 = dossiers_windows()
     lignes = [
         "@echo off",
@@ -108,19 +108,20 @@ def compiler(modules: list[str], dossier: Path) -> Path:
     ]
     for source in sources:
         # Le code produit par Db2 refuse le dialecte Enterprise COBOL ; il vaut pour le nôtre seul (D-13).
-        options = "" if source.parent == dossier else "DIALECT(ENTCOBOL) CHARSET(ASCII) NOOUTDD INDD(SYSIN 300 L)"
+        options = "" if source in modules else "DIALECT(ENTCOBOL) CHARSET(ASCII) NOOUTDD INDD(SYSIN 300 L)"
         lignes.append(f'cobol "{source}",{source.stem}.obj,nul,nul {options} CHECKNUM NOQUERY; || exit /b 1')
     objets = " ".join(f"{source.stem}.obj" for source in sources)
-    lignes += [f'cbllink -oPGSOCAPB.exe {objets} "{db2}\\lib\\db2api.lib"', "if not exist PGSOCAPB.exe exit /b 1"]
+    executable = f"{programme.stem}.exe"
+    lignes += [f'cbllink -o{executable} {objets} "{db2}\\lib\\db2api.lib"', f"if not exist {executable} exit /b 1"]
     (dossier / "construire.bat").write_text("\n".join(lignes) + "\nexit /b 0\n", encoding="cp1252")
     lancer(["cmd", "/c", str(dossier / "construire.bat")], dossier)
-    return dossier / "PGSOCAPB.exe"
+    return dossier / executable
 
 
-def construire(base: str, dossier: Path) -> Path:
+def construire(base: str, dossier: Path, programme: Path = PILOTE) -> Path:
     outil.verifier_nom(base)
     dossier.mkdir(parents=True, exist_ok=True)
-    return compiler(precompiler(base, dossier), dossier)
+    return compiler(programme, [dossier / f"{module}.cbl" for module in precompiler(base, dossier)], dossier)
 
 
 if __name__ == "__main__":

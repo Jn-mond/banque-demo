@@ -51,7 +51,7 @@ La norme type (2) + application (3) + objet (3) est étendue à la base. **Quatr
 
 - Contraintes : `CK`, `FK` ou `UQ`, puis `SOC`, les deux premières lettres de la table et un chiffre.
 - Colonnes : les trois lettres de l'objet, comme `CAL_DATE` dans `TBSOCCAL`. La variable hôte ajoute `H-` : `H-CAL-DATE`.
-- Une copie porte les six caractères du composant qu'elle sert. Deux composants appelés n'ont donc jamais les mêmes six caractères : `SPSOCxxx` et `DASOCxxx` ne partagent aucun objet.
+- Une copie porte les six caractères du composant qu'elle sert. Deux composants appelés n'ont donc jamais les mêmes six caractères : `SPSOCxxx` et `DASOCxxx` ne partagent aucun objet. Un programme principal n'est pas appelé : `PGSOCACT` peut avoir l'objet de `DASOCACT`.
 - Préfixe des données d'une copie : la première lettre de l'application et l'objet. `CPSOCCAL` donne `SCAL-`. Il est unique dans la banque, car `VirementSepa` emploie déjà `CAL-`, `PRM-` et `REJ-`.
 
 ## 4. Tables
@@ -168,7 +168,7 @@ Précisions fixées à l'étape 2 de la construction :
 
 | Nom | Fonctions |
 | --- | --- |
-| `DASOCCNX` | Se connecter, vérifier la base et sa version, valider, annuler, se déconnecter |
+| `DASOCCNX` | Se connecter, vérifier la base et sa version, valider, annuler, se déconnecter. Poser un repère, et y revenir pour défaire un essai |
 | `DASOCPAS` | Écrire le début en retenant la date ouverte, écrire la fin, donner les traitements attendus qui manquent |
 | `DASOCJOU` | Lire la date, la **retenir** en partage pour une opération, la verrouiller pour fermer, avancer, première ouverture |
 | `DASOCCAL` | Lire un jour, chercher l'ouvrable suivant ou précédent, donner le dernier jour connu, poser un jour |
@@ -192,7 +192,7 @@ Précisions fixées à l'étape 4 de la construction :
 - Une fonction inconnue rend `12`, sans toucher à la base.
 - `DASOCCNX` refuse une base qui n'a pas le nom demandé, pas la bonne version, ou qui convertit les caractères. Il ferme alors la connexion. Le mot de passe est effacé de la mémoire après usage.
 - Les variables hôtes sont en `LOCAL-STORAGE` : elles repartent de zéro à chaque appel.
-- Retenir la journée se fait par `WITH RS USE AND KEEP SHARE LOCKS`, la verrouiller par `EXCLUSIVE LOCKS`. Le verrou dure jusqu'à la validation ou l'annulation.
+- Retenir la journée se fait par `WITH RS USE AND KEEP SHARE LOCKS`, la verrouiller par `LOCK TABLE … IN EXCLUSIVE MODE` : avant la première ouverture, il n'y a pas de ligne à verrouiller, et deux actions sensibles doivent quand même s'attendre. Le verrou dure jusqu'à la validation ou l'annulation.
 
 ## 7. Déroulement
 
@@ -229,6 +229,32 @@ L'étape 4 précède l'étape 7. Un traitement qui a noté son début avant l'é
 Un refus annule tout, puis inscrit le motif dans `TBSOCREJ` et la fin avec le code 12.
 
 Pour une action `CAL`, le calendrier **entier** est contrôlé après la modification et avant la validation. La première ouverture (`OUV`) demande un calendrier qui contient déjà le jour ouvrable précédent, et une valeur en vigueur pour `CAL-JOURS-MINI`. L'installation se fait donc dans l'ordre : calendrier, paramètre, traitements attendus, ouverture.
+
+Précisions fixées à l'étape 5 de la construction :
+
+- Un trou est refusé **dès la demande** : la modification du calendrier est faite, contrôlée, puis défaite par le repère de `DASOCCNX`. Le contrôle est refait à la validation, car une autre action a pu passer entre les deux.
+- Un écart avec les jours de T2 est affiché avec sa date, et donne le code 4 à la demande comme à la validation. Un calendrier plus court que `CAL-JOURS-MINI` donne aussi 4 à l'ouverture.
+- Une demande qui n'émet rien n'attend pas l'écriture de l'envoi précédent. Seule la validation de `CAL` ou `OUV` attend (C-13).
+- Valeur d'un paramètre : on n'en ajoute pas une seconde le même jour. Pour remplacer une valeur future, une seule action l'annule puis en ajoute une autre, dans cet ordre.
+- Périodes d'un traitement attendu : elles se suivent sans se recouvrir. Une période finie avant la journée ouverte ne change plus. Une fin encore à venir peut être repoussée.
+- Une action a 5 000 détails au plus. Deux détails de même sens, même objet et même date sont refusés.
+- La référence n'est affichée qu'après la validation dans la base. Si la réponse de la base est perdue, le code est 12, et la relance du même fichier redonne la référence.
+- Une erreur de la base n'inscrit pas de motif dans `TBSOCREJ` : ce n'est pas un refus. Elle donne la fin avec le code 12, et le code SQL est affiché.
+
+Motifs propres à ce programme, en plus de ceux des sous-programmes :
+
+| Motif | Raison | Motif | Raison |
+| --- | --- | --- | --- |
+| 17 | Fichier absent ou illisible | 27 | Calendrier avec un trou |
+| 18 | Aucune action | 28 | Envoi précédent pas encore écrit |
+| 19 | Enregistrement inattendu | 29 | Paramètre inconnu |
+| 20 | Nombre de détails faux | 30 | Une valeur existe déjà à cette date |
+| 21 | Référence fausse ou inconnue | 35 | Aucune valeur à cette date |
+| 22 | Un envoi manque | 36 | Période impossible |
+| 23 | Même numéro, autre contenu | 37 | Jour ouvrable précédent inconnu |
+| 24 | Clé déjà prise par une autre action | 38 | Jour ouvrable suivant inconnu |
+| 25 | Demande déjà validée | 39 | Plus de numéro d'envoi |
+| 26 | Détail en double | | |
 
 ### `PGSOCEMI`, écriture des fichiers
 
@@ -300,6 +326,10 @@ Un enregistrement d'action, puis ses détails. Une validation n'a pas de détail
 | Date d'effet, ou jour du calendrier | 19 à 26 | `9(8)` |
 | Valeur | 27 à 76 | `X(50)` |
 | Réserve | 77 à 120 | |
+
+### `SOCCNX`, 80 caractères, un enregistrement
+
+Nom de la base en 1 à 8, compte en 9 à 16, mot de passe en 17 à 80. Compte à espaces : celui de la session. Sans ce fichier, ou sans nom de base, le programme s'arrête avec 12 (C-11). Le mot de passe n'est jamais affiché, et il est effacé de la mémoire après usage. Ce fichier se protège comme un mot de passe : lisible par le seul compte qui lance les traitements, et jamais dans le dépôt.
 
 ### `SOCPRM`, 80 caractères, un enregistrement
 
@@ -384,6 +414,14 @@ Essais du 23/12/2026 sur Db2 12.1.4, dans une base jetable supprimée ensuite, a
 
 Étape 4, 24/12/2026 : les neuf modules `DA` passent les 51 tests de `tests/python/test_acces.py` avec Visual COBOL sur le poste, puis avec GnuCOBOL 3.1.2 dans un conteneur, sous le compte `SOCEXE`. Deux cas sont maintenant prouvés : une opération et une fermeture en même temps (C-02), et un traitement qui démarre pendant la fermeture (C-12). 41 erreurs ont été mises une à une dans les modules : les tests les voient toutes.
 
+Étape 5, 24/12/2026 : `PGSOCACT` passe les 29 tests de `tests/python/test_pgsocact.py` avec Visual COBOL sur le poste, puis avec GnuCOBOL 3.1.2 dans un conteneur, sous le compte `SOCEXE` et son mot de passe. L'installation complète est jouée : calendrier de 4 000 jours, paramètre, traitements attendus, première ouverture.
+
+- **Pannes** : la base échoue à chaque appel du programme, l'un après l'autre, pour les quatre types d'action. D'une suite d'appels de la même fonction, les trois premiers sont essayés. Chaque fois : code 12, et rien n'a changé.
+- **Coupure** : connexion perdue, programme tué juste avant la validation, réponse de la base perdue. La relance donne le bon résultat, une seule fois.
+- **En même temps** : le même fichier deux fois, y compris avant la première ouverture, et deux valideurs pour une demande.
+- **C-13** : la validation est refusée tant que l'envoi précédent n'est pas noté écrit.
+- 63 erreurs ont été mises une à une dans le programme. Neuf n'étaient pas vues : des tests ont été ajoutés, et toutes le sont maintenant. Une 64e ne changeait aucun résultat : le contrôle en double a été retiré.
+
 GnuCOBOL a montré un défaut que Visual COBOL laissait passer : trois modules copiaient un nombre vide. Il est corrigé, et l'option `CHECKNUM` de Visual COBOL fait maintenant le même contrôle sur le poste.
 
 Essai de GnuCOBOL avec Db2, 24/12/2026. Db2 12.1.4 dans un conteneur, GnuCOBOL 3.1.2 dans un autre, base créée par `tools/base.py`, connexion de `SOCEXE` par le réseau avec son mot de passe.
@@ -411,5 +449,6 @@ IBM ne cite pas GnuCOBOL parmi les compilateurs pris en charge : à chaque nouve
 Reste à prouver pendant la construction :
 
 - GnuCOBOL avec Db2 dans la CI de GitHub, quand le dépôt sera publié ;
-- le contrôle des envois écrits (C-13) ;
+- le contrôle des envois écrits (C-13) avec le vrai `PGSOCEMI` : à l'étape 5, les tests notent l'envoi à sa place ;
+- le motif 39, plus de numéro d'envoi : il faudrait 999 999 999 envois, aucun test ne le provoque ;
 - le SQL sur un vrai z/OS, en phase 8. IBM documente la [fonction `HASH`](https://www.ibm.com/docs/SSEPEK_12.0.0/sqlref/src/tpc/db2z_bif_hash.html) pour Db2 z/OS, mais nous ne l'y avons pas essayée.

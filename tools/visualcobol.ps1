@@ -13,13 +13,15 @@ New-Item -ItemType Directory -Force $sortie | Out-Null
 
 $modules = @(Get-ChildItem "$racine\src\cobol\*.cbl")
 $tests = @(Get-ChildItem "$racine\tests\cobol\*.cbl")
+# Programmes principaux : compiles pour controle, lies par tools\acces.py.
+$principaux = @(Get-ChildItem "$racine\src\batch\*.cbl")
 $objets = ($modules | ForEach-Object { "$($_.BaseName).obj" }) -join ' '
 $lignes = @('@echo off', "call `"$vc\CreateEnv.bat`" >nul 2>&1",
     "set PATH=$vc\bin64;%PATH%", "set LIB=$vc\lib64;%LIB%",
     "set COBCPY=$racine\src\copy", "cd /d `"$sortie`"")
 # NOOUTDD : sinon DISPLAY ecrit dans un fichier SYSOUT, comme sur z/OS.
 # INDD : ACCEPT lit le fichier SYSIN, comme sur z/OS, lignes de 200.
-foreach ($f in $modules + $tests) {
+foreach ($f in $modules + $tests + $principaux) {
     $n = $f.BaseName
     $lignes += "cobol `"$($f.FullName)`",$n.obj,$n.lst,nul DIALECT(ENTCOBOL) CHARSET(ASCII) CHECKNUM WARNINGS(3) NOOUTDD INDD(SYSIN 200 L) NOQUERY; >$n.log 2>&1"
     $lignes += "if errorlevel 1 (echo ECHEC $n & type $n.log & exit /b 1)"
@@ -43,7 +45,7 @@ cmd /c "`"$sortie\construire.bat`""
 if ($LASTEXITCODE -ne 0) { exit 1 }
 
 $echec = $false
-foreach ($f in $modules + $tests) {
+foreach ($f in $modules + $tests + $principaux) {
     $alertes = @(Get-Content "$sortie\$($f.BaseName).log" | Where-Object { $_ -match 'COBCH\d+' })
     if ($alertes) { $echec = $true; $alertes }
 }

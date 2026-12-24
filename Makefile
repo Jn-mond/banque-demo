@@ -15,6 +15,8 @@ COBFLAGS  ?= -std=ibm-strict -Wall -debug -I src/copy
 BUILD     := build
 MODULES   := $(patsubst src/cobol/%.cbl,$(BUILD)/%.so,$(wildcard src/cobol/*.cbl))
 TESTPGMS  := $(patsubst tests/cobol/%.cbl,$(BUILD)/%,$(wildcard tests/cobol/*.cbl))
+# Programmes principaux : compilés pour contrôle. Leurs modules d'accès demandent Db2 (tools/acces.py).
+BATCHS    := $(patsubst src/batch/%.cbl,$(BUILD)/%,$(wildcard src/batch/*.cbl))
 UTPGMS    := $(filter $(BUILD)/UT%,$(TESTPGMS))
 
 export COB_LIBRARY_PATH := $(CURDIR)/$(BUILD)
@@ -22,7 +24,7 @@ export COB_LIBRARY_PATH := $(CURDIR)/$(BUILD)
 .DELETE_ON_ERROR:
 .PHONY: all test test-cobol test-python test-gherkin lint trace ci clean
 
-all: $(MODULES) $(TESTPGMS)
+all: $(MODULES) $(TESTPGMS) $(BATCHS)
 
 $(BUILD):
 	mkdir -p $(BUILD)
@@ -40,6 +42,9 @@ $(BUILD)/%.so: src/cobol/%.cbl src/copy/*.cpy | $(BUILD)
 	$(call compiler,-m)
 
 $(BUILD)/%: tests/cobol/%.cbl src/copy/*.cpy | $(BUILD)
+	$(call compiler,-x)
+
+$(BUILD)/%: src/batch/%.cbl src/copy/*.cpy | $(BUILD)
 	$(call compiler,-x)
 
 test: test-cobol test-python test-gherkin

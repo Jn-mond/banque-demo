@@ -150,6 +150,23 @@ def test_valider_annuler_et_se_deconnecter(pilote, jouer):
     assert rcs(jouer(*(("CAL", "L", {"DATE": f"2027010{n}"}) for n in (1, 2, 3)))) == ["00", "04", "04"]
 
 
+@pytest.mark.regle("SOC-RG-07")
+def test_essayer_puis_defaire(jouer):
+    """Revenir au repère défait ce qui suit le repère, et rien d'autre. Sans repère, c'est une erreur."""
+    avant, apres = {"DATE": "20270201"}, {"DATE": "20270202"}
+    rendus = jouer(
+        ("CAL", "A", {**avant, "OUVRE": "O"}),
+        ("CNX", "P"),
+        ("CAL", "A", {**apres, "OUVRE": "O"}),
+        ("CAL", "L", apres),
+        ("CNX", "R"),
+        ("CAL", "L", avant),
+        ("CAL", "L", apres),
+    )
+    assert rcs(rendus) == ["00"] * 6 + ["04"]
+    assert rcs(jouer(("CNX", "R"))) == ["12"]
+
+
 @pytest.mark.technique("Une fonction inconnue est refusée par chaque module, sans toucher à la base")
 def test_fonction_inconnue(jouer):
     rendus = jouer(*((objet, "?") for objet in ("CNX", "PAS", "JOU", "CAL", "PAR", "ATT", "ACT", "ENV")))

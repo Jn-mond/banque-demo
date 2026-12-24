@@ -7,6 +7,10 @@
               88 SCNX-CONNECTER             VALUE 'C'.
               88 SCNX-VALIDER               VALUE 'V'.
               88 SCNX-ANNULER               VALUE 'A'.
+      *       ESSAYER UNE MODIFICATION, PUIS LA DEFAIRE SEULE : LES
+      *       VERROUS RESTENT, ET LA TRANSACTION CONTINUE
+              88 SCNX-POSER-REPERE          VALUE 'P'.
+              88 SCNX-REVENIR-AU-REPERE     VALUE 'R'.
       *       ANNULE D'ABORD CE QUI N'EST PAS VALIDE
               88 SCNX-DECONNECTER           VALUE 'D'.
            05 SCNX-BASE             PIC X(8).

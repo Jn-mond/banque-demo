@@ -2,7 +2,7 @@
 
 Banque de démonstration en COBOL, construite périmètre par périmètre. Toutes les données sont synthétiques.
 
-**État : cadrage validé le 23/12/2026.** La spécification du socle est validée le 23/12/2026. Db2 est essayé avec Visual COBOL et avec GnuCOBOL. Conception du socle validée. Construction en cours : étape 4 sur 7, modules d'accès à la base.
+**État : cadrage validé le 23/12/2026.** La spécification du socle est validée le 23/12/2026. Db2 est essayé avec Visual COBOL et avec GnuCOBOL. Conception du socle validée. Construction en cours : étape 5 sur 7, `PGSOCACT`, les actions sensibles.
 
 | Document | Contenu |
 | --- | --- |
@@ -22,6 +22,7 @@ Les textes de référence de l'EPC, du CFONB, de SWIFT et de l'ISO ne sont pas d
 | Windows, Visual COBOL 11 | `powershell -ExecutionPolicy Bypass -File tools\visualcobol.ps1` | Compile le même source en dialecte Enterprise COBOL, lance les tests COBOL et les tests Python |
 | Windows, Db2 12.1 démarré | `$env:SOC_DB2="1"; python -m pytest -q tests/python/test_base.py` | Crée une base jetable `SOCTEST`, tente chaque cas interdit, supprime la base. Moins de deux minutes |
 | Windows, Visual COBOL 11 et Db2 démarré | `$env:SOC_DB2="1"; python -m pytest -q tests/python/test_acces.py -k "not compte_rendu_sql and not dates_de_db2"` | Crée une base jetable `SOCACCES`, compile les modules d'accès, les appelle, supprime la base. Moins de trois minutes. Les deux tests écartés sont faits par `visualcobol.ps1` |
+| Windows, Visual COBOL 11 et Db2 démarré | `$env:SOC_DB2="1"; python -m pytest -q tests/python/test_pgsocact.py` | Crée une base jetable `SOCACTIO`, installe la banque avec `PGSOCACT`, provoque refus et pannes, supprime la base. Cinq minutes |
 
 Sans `SOC_DB2=1`, les tests de la base sont affichés comme non lancés.
 

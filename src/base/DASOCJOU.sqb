@@ -46,34 +46,42 @@
 
        1000-LIRE.
            MOVE SPACES TO SJOU-DATE
-           EVALUATE TRUE
-              WHEN SJOU-LIRE
-                 EXEC SQL
-                    SELECT CHAR(COU_DATE, ISO) INTO :H-JOU-DATE
-                      FROM TBSOCCOU
-                     WHERE COU_CLE = '1'
-                 END-EXEC
-              WHEN SJOU-RETENIR
-                 EXEC SQL
-                    SELECT CHAR(COU_DATE, ISO) INTO :H-JOU-DATE
-                      FROM TBSOCCOU
-                     WHERE COU_CLE = '1'
-                      WITH RS USE AND KEEP SHARE LOCKS
-                 END-EXEC
-              WHEN SJOU-VERROUILLER
-                 EXEC SQL
-                    SELECT CHAR(COU_DATE, ISO) INTO :H-JOU-DATE
-                      FROM TBSOCCOU
-                     WHERE COU_CLE = '1'
-                      WITH RS USE AND KEEP EXCLUSIVE LOCKS
-                 END-EXEC
-           END-EVALUATE
-           PERFORM 9000-RENDRE-COMPTE
+           SET SSQL-OK TO TRUE
+           IF SJOU-VERROUILLER
+              PERFORM 1100-VERROUILLER
+           END-IF
+           IF SSQL-OK
+              PERFORM 1200-LIRE-LA-DATE
+           END-IF
            IF SSQL-OK
               MOVE H-JOU-DATE TO SISO-LONGUE
               PERFORM 8100-RACCOURCIR-LA-DATE
               MOVE SISO-COURTE TO SJOU-DATE
            END-IF.
+
+      *    LA TABLE ENTIERE, ET NON SA SEULE LIGNE : AVANT LA PREMIERE
+      *    OUVERTURE IL N'Y A PAS DE LIGNE, ET DEUX ACTIONS SENSIBLES
+      *    DOIVENT QUAND MEME S'ATTENDRE.
+       1100-VERROUILLER.
+           EXEC SQL LOCK TABLE TBSOCCOU IN EXCLUSIVE MODE END-EXEC
+           PERFORM 9000-RENDRE-COMPTE.
+
+       1200-LIRE-LA-DATE.
+           IF SJOU-RETENIR
+              EXEC SQL
+                 SELECT CHAR(COU_DATE, ISO) INTO :H-JOU-DATE
+                   FROM TBSOCCOU
+                  WHERE COU_CLE = '1'
+                   WITH RS USE AND KEEP SHARE LOCKS
+              END-EXEC
+           ELSE
+              EXEC SQL
+                 SELECT CHAR(COU_DATE, ISO) INTO :H-JOU-DATE
+                   FROM TBSOCCOU
+                  WHERE COU_CLE = '1'
+              END-EXEC
+           END-IF
+           PERFORM 9000-RENDRE-COMPTE.
 
        2000-CHERCHER-FERMEE.
            MOVE SPACES TO SJOU-SUIVANTE

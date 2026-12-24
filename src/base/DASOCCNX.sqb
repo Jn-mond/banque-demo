@@ -40,6 +40,14 @@
               WHEN SCNX-ANNULER
                  EXEC SQL ROLLBACK END-EXEC
                  PERFORM 9000-RENDRE-COMPTE
+              WHEN SCNX-POSER-REPERE
+                 EXEC SQL
+                    SAVEPOINT SOCREPER ON ROLLBACK RETAIN CURSORS
+                 END-EXEC
+                 PERFORM 9000-RENDRE-COMPTE
+              WHEN SCNX-REVENIR-AU-REPERE
+                 EXEC SQL ROLLBACK TO SAVEPOINT SOCREPER END-EXEC
+                 PERFORM 9000-RENDRE-COMPTE
               WHEN SCNX-DECONNECTER
                  PERFORM 2000-DECONNECTER
               WHEN OTHER
