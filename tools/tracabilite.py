@@ -37,6 +37,13 @@ def cas_cobol_sans_regle(source: str) -> list[str]:
     return [libelle for libelle in cas if not MOTIF.match(libelle)] if cas else ["aucun cas trouvé"]
 
 
+def regles_python(source: str) -> set[str]:
+    """Règles des étiquettes @pytest.mark.regle, et des cas Cas("nom", "règle", ...) de test_base.py."""
+    marques = re.findall(r"^@pytest\.mark\.regle\(([^)]*)\)", source, re.M)
+    cas = re.findall(r"^ +(?:\*\()?Cas\(f?\"[^\"]*\", \"(SOC-RG-\d{2})\"", source, re.M)
+    return {regle for texte in marques + cas for regle in MOTIF.findall(texte)}
+
+
 def scenarios_sans_regle(texte: str) -> list[str]:
     """Scénarios sans étiquette de règle, héritage compris."""
     noms = [s.name.split(" -- @")[0] for s in parse_feature(texte).walk_scenarios(with_outlines=True)
@@ -51,9 +58,8 @@ def collecter() -> dict[str, dict[str, set[str]]]:
             for regle in MOTIF.findall(libelle):
                 couverture[regle]["COBOL"].add(chemin.name)
     for chemin in sorted((RACINE / "tests/python").glob("test_*.py")):
-        for marque in re.findall(r"^@pytest\.mark\.regle\(([^)]*)\)", chemin.read_text(encoding="utf-8"), re.M):
-            for regle in MOTIF.findall(marque):
-                couverture[regle]["Python"].add(chemin.name)
+        for regle in regles_python(chemin.read_text(encoding="utf-8")):
+            couverture[regle]["Python"].add(chemin.name)
     for chemin in sorted((RACINE / "specs").glob("*.feature")):
         for regle in re.findall(r"@(SOC-RG-\d{2})", chemin.read_text(encoding="utf-8")):
             couverture[regle]["Gherkin"].add(chemin.name)

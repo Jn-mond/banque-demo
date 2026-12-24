@@ -62,7 +62,7 @@ Schéma `SOC`. Toutes les colonnes sont obligatoires, sauf mention « facultatif
 
 | Table | Colonnes | Contrôles de la base |
 | --- | --- | --- |
-| `TBSOCCOU` journée ouverte | `COU_CLE CHAR(1)` clé, `COU_DATE DATE`, `COU_PASSAGE BIGINT` | `COU_CLE` vaut toujours `1`. La date existe au calendrier |
+| `TBSOCCOU` journée ouverte | `COU_CLE CHAR(1)` clé, `COU_DATE DATE`, `COU_PASSAGE BIGINT` | `COU_CLE` vaut toujours `1`. La date existe au calendrier, le passage existe |
 | `TBSOCJOU` journées fermées | `JOU_DATE DATE` clé, `JOU_SUIVANTE DATE`, `JOU_PASSAGE BIGINT`, `JOU_HEURE` | La suivante est après la date. Le passage existe |
 | `TBSOCCAL` calendrier | `CAL_DATE DATE` clé, `CAL_OUVRE CHAR(1)` | `O` ou `N` |
 
@@ -74,8 +74,8 @@ L'état d'une journée n'est pas une colonne : il est donné par la table où el
 | --- | --- | --- |
 | `TBSOCPAR` définition | `PAR_CODE CHAR(16)` clé, `PAR_TYPE CHAR(1)`, `PAR_MINI VARCHAR(50)` facultatif, `PAR_MAXI VARCHAR(50)` facultatif | Type `N` nombre entier, `M` montant, `D` date, `T` texte |
 | `TBSOCLIS` valeurs admises d'un texte | `LIS_CODE CHAR(16)`, `LIS_VALEUR VARCHAR(50)`, clé sur les deux | Le paramètre existe |
-| `TBSOCVAL` valeurs datées | `VAL_CODE CHAR(16)`, `VAL_EFFET DATE`, clé sur les deux, `VAL_VALEUR VARCHAR(50)`, `VAL_ACTION CHAR(21)` | Le paramètre et l'action existent |
-| `TBSOCATT` traitements attendus | `ATT_TRAIT CHAR(8)`, `ATT_DEBUT DATE`, clé sur les deux, `ATT_FIN DATE` facultatif, `ATT_ACTION CHAR(21)` | La fin n'est pas avant le début |
+| `TBSOCVAL` valeurs datées | `VAL_CODE CHAR(16)`, `VAL_EFFET DATE`, clé sur les deux, `VAL_VALEUR VARCHAR(50)`, `VAL_ACTION CHAR(21)` | Le paramètre existe, et l'action est **validée** |
+| `TBSOCATT` traitements attendus | `ATT_TRAIT CHAR(8)`, `ATT_DEBUT DATE`, clé sur les deux, `ATT_FIN DATE` facultatif, `ATT_ACTION CHAR(21)` | La fin n'est pas avant le début, et l'action est **validée**. La fin est le dernier jour où le traitement est attendu |
 
 Les **définitions** de paramètres arrivent par un script de livraison, avec le programme qui les utilise. Les **valeurs** arrivent par une action validée par deux personnes. Le lot 1 a un seul paramètre : `CAL-JOURS-MINI`, nombre entier de 366 à 3650, valeur 400.
 
@@ -111,8 +111,12 @@ Les **définitions** de paramètres arrivent par un script de livraison, avec le
 | `PAS`, `FIN`, `ACT`, `DET`, `DEC`, `REJ`, `JOU`, `ENV`, `ECR` | Toute modification, tout effacement | 75001 |
 | `CAL` | Effacer un jour. Ajouter ou modifier un jour qui ne suit pas la journée ouverte | 75002 |
 | `VAL` | Modifier. Ajouter ou annuler une valeur dont la date d'effet ne suit pas la journée ouverte | 75002 |
-| `ATT` | Effacer. Ajouter un traitement dont le début ne suit pas la journée ouverte. Modifier autre chose que la fin, ou poser une fin antérieure à la journée ouverte | 75002 |
+| `ATT` | Effacer. Ajouter un traitement dont le début ne suit pas la journée ouverte. Modifier autre chose que la fin, poser une fin antérieure à la journée ouverte, ou toucher à une fin dépassée | 75002 |
 | `COU` | Effacer. Reculer, sauter un jour ouvrable, choisir un jour non ouvrable, avancer sans avoir inscrit la fermeture | 75003 |
+| `JOU` | Inscrire la fermeture d'une autre journée que la journée ouverte | 75003 |
+| `CPT` | Effacer. Reculer, ou ne pas avancer | 75004 |
+
+Quand deux tables ont les mêmes deux premières lettres (`DET` et `DEC`, `PAR` et `PAS`), les numéros de contraintes et de déclencheurs se suivent.
 
 Avant la première ouverture, il n'y a pas de journée ouverte : les refus 75002 ne s'appliquent pas, sauf l'interdiction d'effacer.
 
@@ -127,7 +131,9 @@ Annuler une valeur future efface sa ligne dans `TBSOCVAL`. La demande et sa vali
 
 Aucun droit n'est laissé à tout le monde (`PUBLIC`) sur la base ni sur le schéma. Un test lit le catalogue de Db2 et échoue si `SOCEXE` a un droit direct sur une table, ou si un déclencheur manque.
 
-**Limites.** Un administrateur de Db2 peut toujours retirer un déclencheur : cela se détecte, mais ne s'empêche pas. Sur ton poste, les traitements tournent sous `jnmon`, qui est administrateur : seule la seconde barrière agit alors. Les tests prennent l'identité de `SOCEXE` pour vérifier la première.
+La base est créée avec l'option `RESTRICTIVE` : `PUBLIC` ne reçoit rien. L'outil `tools/base.py` crée la base, puis applique les scripts de `sql/`, chacun une seule fois et dans une transaction. Une erreur annule le script entier.
+
+**Limites.** Un administrateur de Db2 peut toujours retirer un déclencheur : cela se détecte, mais ne s'empêche pas. Le propriétaire peut aussi vider une table par `TRUNCATE`, qui ignore les déclencheurs (essai du 24/12/2026) ; `SOCEXE` ne le peut pas. Sur ton poste, les traitements tournent sous `jnmon`, qui est administrateur : seule la seconde barrière agit alors. Les tests prennent l'identité de `SOCEXE` pour vérifier la première.
 
 ## 6. Sous-programmes
 
@@ -363,10 +369,10 @@ Essais du 23/12/2026 sur Db2 12.1.4, dans une base jetable supprimée ensuite, a
 | Arrondi depuis 23 chiffres : maximum, négatif, demi-centime, dépassement | Cinq cas justes, identiques avec GnuCOBOL strict et Visual COBOL |
 | Empreinte SHA-256 | `HASH(…, 2)` fonctionne. `HASH_SHA256` n'existe pas dans cette version |
 
+Étape 3, 24/12/2026 : les 17 tables, les 33 déclencheurs, les droits de `SOCEXE` et l'absence de droit pour `PUBLIC` sont vérifiés par `tests/python/test_base.py`, dans une base jetable. Chaque barrière a aussi été retirée ou affaiblie, une à une, pour vérifier que les tests s'en aperçoivent.
+
 Reste à prouver pendant la construction :
 
 - GnuCOBOL exécuté avec Db2 ;
 - la date retenue au début d'un traitement (C-12) et le contrôle des envois écrits (C-13) ;
-- le retrait des droits de `PUBLIC` ;
-- les déclencheurs de `VAL`, de `ATT` et des autres tables de trace, et le lien entre `COU` et `JOU` ;
 - le SQL sur un vrai z/OS, en phase 8. IBM documente la [fonction `HASH`](https://www.ibm.com/docs/SSEPEK_12.0.0/sqlref/src/tpc/db2z_bif_hash.html) pour Db2 z/OS, mais nous ne l'y avons pas essayée.

@@ -35,3 +35,9 @@ def test_cas_cobol_sans_regle_est_vu():
              "           05 FILLER PIC X(40) VALUE\n              'nu'.\n")
     assert tracabilite.cas_cobol_sans_regle(texte) == ["nu"]
     assert tracabilite.cas_cobol_sans_regle("") == ["aucun cas trouvé"]
+
+
+def test_les_regles_des_tests_python_sont_lues():
+    source = ('@pytest.mark.regle("SOC-RG-01", "SOC-RG-02")\n    Cas("a", "SOC-RG-03", FAIT, ()),\n'
+              '    *(Cas(f"b {t}", "SOC-RG-04", FAIT, ()) for t in T),\n# "SOC-RG-05"\n')
+    assert tracabilite.regles_python(source) == {"SOC-RG-01", "SOC-RG-02", "SOC-RG-03", "SOC-RG-04"}
