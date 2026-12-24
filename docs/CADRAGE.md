@@ -101,7 +101,7 @@ Les droits et la piste d'audit sont complétés en phase 4, mais chaque phase tr
 | --- | --- | --- |
 | Compilation et CI | GnuCOBOL sous Docker | En service dans `VirementSepa` |
 | Second compilateur | Rocket Visual COBOL | Essayé avec `VirementSepa` : mêmes résultats que GnuCOBOL (son ADR 0002) |
-| Base de données | Db2 LUW 12.1 | Installé (12.1.4 Community), accès par `jnmon`, essayé avec Visual COBOL le 23/12/2026 |
+| Base de données | Db2 LUW 12.1 | Installé (12.1.4 Community), essayé avec Visual COBOL le 23/12/2026 |
 | CICS et JCL | Aucun outil trouvé sur le poste | À décider avant la phase 7 |
 | z/OS | IBM Z Xplore pour apprendre ; essai IBM Z ou ZD&T Personal Edition pour valider | Aucun accès. Conditions et prix à vérifier |
 

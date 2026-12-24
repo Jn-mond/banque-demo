@@ -496,7 +496,7 @@ Pourquoi un essai : IBM ne cite pas GnuCOBOL parmi les compilateurs pris en char
 
 ### Résultat de l'essai du 23/12/2026
 
-Db2 12.1.4 Community sur le poste, compte `jnmon`, base d'essai `SOCESSAI` supprimée ensuite.
+Db2 12.1.4 Community sur le poste, compte administrateur, base d'essai `SOCESSAI` supprimée ensuite.
 
 | Vérification | Résultat |
 | --- | --- |

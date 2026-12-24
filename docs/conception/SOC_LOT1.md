@@ -44,7 +44,7 @@ La norme type (2) + application (3) + objet (3) est étendue à la base. **Quatr
 
 | Type | Composant |
 | --- | --- |
-| `DA` | Sous-programme d'accès aux données : le seul à contenir du SQL. Terme déjà employé dans ton projet `C:\CBS` |
+| `DA` | Sous-programme d'accès aux données : le seul à contenir du SQL. Terme déjà employé dans le projet `C:\CBS` |
 | `TB` | Table |
 | `TR` | Déclencheur |
 | `SQ` | Séquence |
@@ -133,7 +133,7 @@ Aucun droit n'est laissé à tout le monde (`PUBLIC`) sur la base ni sur le sch�
 
 La base est créée avec l'option `RESTRICTIVE` : `PUBLIC` ne reçoit rien. L'outil `tools/base.py` crée la base, puis applique les scripts de `sql/`, chacun une seule fois et dans une transaction. Une erreur annule le script entier.
 
-**Limites.** Un administrateur de Db2 peut toujours retirer un déclencheur : cela se détecte, mais ne s'empêche pas. Le propriétaire peut aussi vider une table par `TRUNCATE`, qui ignore les déclencheurs (essai du 24/12/2026) ; `SOCEXE` ne le peut pas. Sur ton poste, les traitements tournent sous `jnmon`, qui est administrateur : seule la seconde barrière agit alors. Les tests prennent l'identité de `SOCEXE` pour vérifier la première.
+**Limites.** Un administrateur de Db2 peut toujours retirer un déclencheur : cela se détecte, mais ne s'empêche pas. Le propriétaire peut aussi vider une table par `TRUNCATE`, qui ignore les déclencheurs (essai du 24/12/2026) ; `SOCEXE` ne le peut pas. Sur le poste de développement, les traitements tournent sous un compte administrateur : seule la seconde barrière agit alors. Les tests prennent l'identité de `SOCEXE` pour vérifier la première.
 
 ## 6. Sous-programmes
 
