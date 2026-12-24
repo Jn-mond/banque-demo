@@ -506,7 +506,7 @@ Db2 12.1.4 Community sur le poste, compte `jnmon`, base d'essai `SOCESSAI` suppr
 | `é`, `à` et `€` dans une base en ISO 8859-15 | Une position chacun, relus à l'identique |
 | Variables `H-` en `LOCAL-STORAGE` | Acceptées ; 100 appels à deux profondeurs différentes, aucun résultat faux |
 | Code produit par Db2, compilé par GnuCOBOL 3.1.2 | Accepté avec `-std=ibm` (deux avertissements), refusé avec `-std=ibm-strict` |
-| GnuCOBOL exécuté avec Db2 | **Non essayé** : il faut la bibliothèque Db2 pour Linux, donc le conteneur |
+| GnuCOBOL exécuté avec Db2 | **Fonctionne** (essai du 24/12/2026, GnuCOBOL 3.1.2 et Db2 12.1.4 en conteneurs), avec la cible `IBMCOB` du précompilateur et `-std=ibm-strict`. Détail dans la conception, section 11 |
 
 Conséquences :
 

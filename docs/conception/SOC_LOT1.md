@@ -348,7 +348,7 @@ Chaque ligne est une PR, avec ses tests écrits d'abord.
 | 6 | `PGSOCFER` et `PGSOCEMI` | **Le programme témoin passe toute la chaîne** |
 | 7 | Pannes, simultanéité, 60 journées, JCL | Les critères d'acceptation |
 
-Si GnuCOBOL ne fonctionne pas avec Db2 dans la CI, la voie de repli de la spécification s'applique à partir de l'étape 3.
+L'essai de GnuCOBOL avec Db2 a réussi le 24/12/2026 (section 11). La voie de repli de la spécification ne sert donc que si la CI de GitHub ne peut pas lancer le conteneur Db2.
 
 ## 11. Ce qui est prouvé, ce qui ne l'est pas
 
@@ -371,8 +371,28 @@ Essais du 23/12/2026 sur Db2 12.1.4, dans une base jetable supprimée ensuite, a
 
 Étape 3, 24/12/2026 : les 17 tables, les 33 déclencheurs, les droits de `SOCEXE` et l'absence de droit pour `PUBLIC` sont vérifiés par `tests/python/test_base.py`, dans une base jetable. Chaque barrière a aussi été retirée ou affaiblie, une à une, pour vérifier que les tests s'en aperçoivent.
 
+Essai de GnuCOBOL avec Db2, 24/12/2026. Db2 12.1.4 dans un conteneur, GnuCOBOL 3.1.2 dans un autre, base créée par `tools/base.py`, connexion de `SOCEXE` par le réseau avec son mot de passe.
+
+| Cas | Résultat |
+| --- | --- |
+| Ajout par un module, sans droit direct sur la table | Accepté |
+| Clé en double, ligne absente, date fausse, `NULL` sans indicateur | -803, 100, -181, -305 |
+| Effacement d'une trace par le module | Refusé par le déclencheur : 75001 |
+| SQL direct de `SOCEXE` : effacer, modifier, retirer un déclencheur | Refusé : -551 |
+| 9999999999999.99 et -0.01, aller et retour ; un centime de trop | Exacts ; -413 |
+| Accents et signe euro en ISO 8859-15 (`DB2CODEPAGE=923`) | Octets identiques |
+| Curseur, annulation, mauvais mot de passe | Conformes ; -30082 |
+
+Ce qu'il faut pour que cela marche :
+
+- précompiler avec `TARGET IBMCOB` et compiler avec les copies `include/cobol_a`. La cible `MFCOB`, celle de Visual COBOL, demande une fonction de Micro Focus que GnuCOBOL n'a pas. Le même source `.sqb` est donc précompilé une fois par compilateur, chacun avec son module dans la base ;
+- lier avec `-Wl,--no-as-needed -ldb2`, sinon la bibliothèque Db2 est écartée ;
+- côté client, une instance Db2 avec ses dossiers `lib64`, `msg`, `conv` et `security64`, et un fichier `db2dsdriver.cfg` qui nomme la base et son adresse.
+
+IBM ne cite pas GnuCOBOL parmi les compilateurs pris en charge : à chaque nouvelle version de Db2 ou de GnuCOBOL, ces cas sont à rejouer.
+
 Reste à prouver pendant la construction :
 
-- GnuCOBOL exécuté avec Db2 ;
+- GnuCOBOL avec Db2 dans la CI de GitHub, quand le dépôt sera publié ;
 - la date retenue au début d'un traitement (C-12) et le contrôle des envois écrits (C-13) ;
 - le SQL sur un vrai z/OS, en phase 8. IBM documente la [fonction `HASH`](https://www.ibm.com/docs/SSEPEK_12.0.0/sqlref/src/tpc/db2z_bif_hash.html) pour Db2 z/OS, mais nous ne l'y avons pas essayée.
