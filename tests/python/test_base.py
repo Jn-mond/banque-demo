@@ -227,6 +227,8 @@ CAS_OUVERTE += [
     Cas("compteur en double", "SOC-RG-13", "23505", ("INSERT INTO TBSOCCPT VALUES ('SOC','2026-12-22',1)",)),
     Cas("envoi ecrit en double", "SOC-RG-17", "23505", ("INSERT INTO TBSOCECR VALUES ('JOURNEE',1,1)",)),
 ]
+# Groupe des administrateurs de Db2, tel que chaque système l'installe.
+ADMINISTRATEURS = "DB2ADMNS" if os.name == "nt" else "DB2IADM1"
 EXECUTION = "SET SESSION AUTHORIZATION = 'SOCEXE'"
 CAS_EXECUTION = [
     # Témoin : SOCEXE travaille bien, ses refus viennent donc des tables.
@@ -287,7 +289,7 @@ def reponses(base) -> dict[str, str]:
     # Pour l'essai seulement : prendre l'identité de SOCEXE, et lui permettre d'envoyer du SQL libre.
     paquets = outil.lignes(base, "SELECT RTRIM(PKGSCHEMA) CONCAT '.' CONCAT RTRIM(PKGNAME) FROM SYSCAT.PACKAGES"
                                  " WHERE PKGSCHEMA = 'NULLID' AND PKGNAME LIKE 'SQLC2%'")
-    outil.executer(base, ordres("GRANT SETSESSIONUSER ON USER SOCEXE TO GROUP DB2ADMNS",
+    outil.executer(base, ordres(f"GRANT SETSESSIONUSER ON USER SOCEXE TO GROUP {ADMINISTRATEURS}",
                                 *(f"GRANT EXECUTE ON PACKAGE {p} TO USER SOCEXE" for p in paquets), "COMMIT"))
     return obtenues | tenter(CAS_OUVERTE) | tenter(CAS_EXECUTION)
 

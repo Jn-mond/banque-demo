@@ -445,7 +445,7 @@ Chaque ligne est une PR, avec ses tests écrits d'abord.
 | 6 | `PGSOCFER` et `PGSOCEMI` | **Le programme témoin passe toute la chaîne** |
 | 7 | Pannes, simultanéité, 60 journées, JCL | Les critères d'acceptation |
 
-L'essai de GnuCOBOL avec Db2 a réussi le 24/12/2026 (section 11). La voie de repli de la spécification ne sert donc que si la CI de GitHub ne peut pas lancer le conteneur Db2.
+L'essai de GnuCOBOL avec Db2 a réussi le 24/12/2026 (section 11). La CI lance les mêmes essais avec `tests/db2/lancer.sh`, sur quatre machines. Dans un même conteneur, les séries passent l'une après l'autre : lancées à sept en même temps, trois tests de simultanéité et la limite de durée des 60 journées ont échoué ; l'une après l'autre, tout passe. Ainsi, la voie de repli de la spécification ne sert pas.
 
 ## 11. Ce qui est prouvé, ce qui ne l'est pas
 
@@ -523,7 +523,6 @@ IBM ne cite pas GnuCOBOL parmi les compilateurs pris en charge : à chaque nouve
 
 Reste à prouver pendant la construction :
 
-- GnuCOBOL avec Db2 dans la CI de GitHub, quand le dépôt sera publié ;
 - une erreur vue seulement à la clôture d'un fichier : `PGSOCEMI` la contrôle, mais aucun essai ne la provoque, car ici l'écriture échoue avant ;
 - le motif 39, plus de numéro d'envoi : il faudrait 999 999 999 envois, aucun test ne le provoque ;
 - les trois JCL, jamais exécutés (section 8) ;
