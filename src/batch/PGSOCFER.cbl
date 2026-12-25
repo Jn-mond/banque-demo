@@ -270,6 +270,9 @@
                  WHEN SPAS-SANS-FIN
                     DISPLAY 'PGSOCFER - MANQUE ' SPAS-TRAIT
                             ', SANS FIN, PASSAGE ' SPAS-NUMERO
+                 WHEN SPAS-A-REFAIRE
+                    DISPLAY 'PGSOCFER - MANQUE ' SPAS-TRAIT
+                            ', A REFAIRE, PASSAGE ' SPAS-NUMERO
                  WHEN OTHER
                     DISPLAY 'PGSOCFER - MANQUE ' SPAS-TRAIT
                             ', CODE ' SPAS-CODE

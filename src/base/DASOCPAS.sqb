@@ -5,8 +5,9 @@
       * REGLES : SOC-RG-05, SOC-RG-19
       * SOURCE : CONCEPTION DU SOCLE, SECTION 6
       *
-      * DEBUTER RETIENT LA DATE OUVERTE JUSQU'A LA FIN DE LA
-      * TRANSACTION : UN PASSAGE NE DEMARRE PAS PENDANT UNE FERMETURE
+      * DEBUTER ET RENDRE A REFAIRE RETIENNENT LA DATE OUVERTE JUSQU'A
+      * LA FIN DE LA TRANSACTION : UN PASSAGE NE DEMARRE PAS PENDANT
+      * UNE FERMETURE, ET NE DEVIENT PAS FAUX SANS QU'ELLE LE VOIE
       * (C-12).
       * L'APPELANT VALIDE LE DEBUT A PART, AVANT DE TRAVAILLER.
       *----------------------------------------------------------------*
@@ -20,6 +21,7 @@
        01  H-PAS-VERSION        PIC X(11).
        01  H-PAS-DATE           PIC X(10).
        01  H-PAS-MOTIF          PIC X(1).
+       01  H-INV-PASSAGE        PIC S9(18) COMP-5.
        01  H-FIN-CODE           PIC S9(4) COMP-5.
        01  H-FIN-LUS            PIC S9(18) COMP-5.
        01  H-FIN-ECRITS         PIC S9(18) COMP-5.
@@ -37,6 +39,8 @@
                  PERFORM 2000-FINIR
               WHEN SPAS-MANQUANT-SUIVANT
                  PERFORM 3000-CHERCHER-UN-MANQUANT
+              WHEN SPAS-RENDRE-A-REFAIRE
+                 PERFORM 4000-RENDRE-A-REFAIRE
               WHEN OTHER
                  PERFORM 9900-REFUSER-LA-FONCTION
            END-EVALUATE
@@ -45,13 +49,7 @@
        1000-DEBUTER.
            MOVE 0 TO SPAS-NUMERO
            MOVE SPACES TO SPAS-DATE
-           EXEC SQL
-              SELECT CHAR(COU_DATE, ISO) INTO :H-PAS-DATE
-                FROM TBSOCCOU
-               WHERE COU_CLE = '1'
-                WITH RS USE AND KEEP SHARE LOCKS
-           END-EXEC
-           PERFORM 9000-RENDRE-COMPTE
+           PERFORM 7000-RETENIR-LA-DATE-OUVERTE
            IF SSQL-AUCUNE-LIGNE
               MOVE SPACES TO H-PAS-DATE
               SET SSQL-OK TO TRUE
@@ -116,7 +114,8 @@
                      COALESCE(F.FIN_CODE, 0),
                      CASE WHEN P.DERNIER IS NULL THEN 'A'
                           WHEN F.FIN_CODE IS NULL THEN 'S'
-                          ELSE 'E' END
+                          WHEN F.FIN_CODE NOT IN (0, 4) THEN 'E'
+                          ELSE 'R' END
                 INTO :H-PAS-TRAIT, :H-PAS-NUMERO,
                      :H-FIN-CODE, :H-PAS-MOTIF
                 FROM TBSOCATT A
@@ -128,10 +127,13 @@
                   ON P.PAS_TRAIT = A.ATT_TRAIT
                 LEFT OUTER JOIN TBSOCFIN F
                   ON F.FIN_NUMERO = P.DERNIER
+                LEFT OUTER JOIN TBSOCINV I
+                  ON I.INV_NUMERO = P.DERNIER
                WHERE A.ATT_DEBUT <= :H-PAS-DATE
                  AND (A.ATT_FIN IS NULL OR A.ATT_FIN >= :H-PAS-DATE)
                  AND A.ATT_TRAIT > :H-PAS-TRAIT
-                 AND (F.FIN_CODE IS NULL OR F.FIN_CODE NOT IN (0, 4))
+                 AND (F.FIN_CODE IS NULL OR F.FIN_CODE NOT IN (0, 4)
+                      OR I.INV_NUMERO IS NOT NULL)
                ORDER BY A.ATT_TRAIT
                FETCH FIRST 1 ROW ONLY
            END-EXEC
@@ -142,6 +144,40 @@
               MOVE H-FIN-CODE TO SPAS-CODE
               MOVE H-PAS-MOTIF TO SPAS-MOTIF
            END-IF.
+
+      *    LE DERNIER PASSAGE REUSSI, MEME SI UNE RELANCE A ECHOUE
+      *    DEPUIS : C'EST LUI QUI A DONNE LE RESULTAT DEVENU FAUX.
+       4000-RENDRE-A-REFAIRE.
+           MOVE SPAS-TRAIT TO H-PAS-TRAIT
+           MOVE SPAS-NUMERO TO H-INV-PASSAGE
+           PERFORM 7000-RETENIR-LA-DATE-OUVERTE
+           IF SSQL-OK
+              EXEC SQL
+                 INSERT INTO TBSOCINV (INV_NUMERO, INV_PASSAGE)
+                 SELECT R.DERNIER, CAST(:H-INV-PASSAGE AS BIGINT)
+                   FROM (SELECT MAX(PAS_NUMERO) AS DERNIER
+                           FROM TBSOCPAS
+                           JOIN TBSOCFIN ON FIN_NUMERO = PAS_NUMERO
+                          WHERE PAS_DATE = :H-PAS-DATE
+                            AND PAS_TRAIT = :H-PAS-TRAIT
+                            AND FIN_CODE IN (0, 4)) R
+                  WHERE R.DERNIER IS NOT NULL
+                    AND NOT EXISTS
+                        (SELECT 1 FROM TBSOCINV
+                          WHERE INV_NUMERO = R.DERNIER)
+              END-EXEC
+              PERFORM 9000-RENDRE-COMPTE
+           END-IF.
+
+      *    LUE EN PARTAGE, ET GARDEE JUSQU'A LA FIN DE LA TRANSACTION.
+       7000-RETENIR-LA-DATE-OUVERTE.
+           EXEC SQL
+              SELECT CHAR(COU_DATE, ISO) INTO :H-PAS-DATE
+                FROM TBSOCCOU
+               WHERE COU_CLE = '1'
+                WITH RS USE AND KEEP SHARE LOCKS
+           END-EXEC
+           PERFORM 9000-RENDRE-COMPTE.
 
       *    LA DATE PASSE DE AAAAMMJJ A AAAA-MM-JJ.
        8000-ALLONGER-LA-DATE.

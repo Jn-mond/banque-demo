@@ -65,3 +65,8 @@ def test_une_longueur_differente_est_vue():
     texte = FERMETURE.read_text(encoding="ascii").replace("LRECL=80", "LRECL=81")
     ecarts = jcl.ecarts("SOCJ0100.jcl", texte.encode())
     assert "SOCJ0100, STEP020 : SOCJOU, LRECL 81 au lieu de 80" in ecarts
+
+@pytest.mark.parametrize(("nom", "refuse"), [("REFJ0100", False), ("XYZJ0100", True), ("SOCJ010", True)])
+def test_le_nom_du_travail_porte_son_perimetre(nom, refuse):
+    texte = FERMETURE.read_text(encoding="ascii").replace("//SOCJ0100 JOB", f"//{nom} JOB")
+    assert jcl.ecarts(f"{nom}.jcl", texte.encode()) == ([f"{nom}, nom du fichier hors norme"] if refuse else [])

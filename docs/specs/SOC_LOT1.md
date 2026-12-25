@@ -1,7 +1,7 @@
 # Spécification — Socle (`SOC`), lot 1
 
 - Statut : **validée le 23/12/2026**, avec les quatre choix de la section 10
-- Version de la spécification : 1.1, du 23/12/2026. Les précisions de la section 16 ont été validées le même jour, avec la conception
+- Version de la spécification : 1.2, du 25/12/2026. Les précisions de la section 16 ont été validées avec la conception du socle, celle de la section 17 avec la conception du référentiel
 - Cadre : [cadrage](../CADRAGE.md), décisions D-01 à D-17 ; [méthode](../METHODE.md)
 
 ## 1. But
@@ -106,7 +106,7 @@ La banque arrêtée trois jours rattrape ses journées une par une, dans l'ordre
 
 #### SOC-RG-05 — Pas de fermeture tant qu'un traitement manque
 
-- **Règle** : une journée ferme seulement si le dernier passage de chaque traitement attendu ce jour-là a rendu 0 ou 4.
+- **Règle** : une journée ferme seulement si le dernier passage de chaque traitement attendu ce jour-là a rendu 0 ou 4. Un passage réussi dont le résultat est devenu faux ensuite est **à refaire** : il compte comme absent.
 - **Source** : décision du projet, pour tenir D-05 (écart vu le jour même)
 - **Si elle n'est pas respectée** : code 12, la journée reste ouverte ; le compte rendu nomme chaque traitement en cause
 - **Exemples** :
@@ -116,6 +116,7 @@ La banque arrêtée trois jours rattrape ses journées une par une, dans l'ordre
 | Normal | Deux traitements attendus, codes 0 et 0 | Fermeture |
 | Limite acceptée | Un traitement a rendu 12, puis 4 à la relance | Fermeture |
 | Première valeur refusée | Un traitement n'a pas tourné, ou son dernier passage a rendu 12 | Refus, son nom est écrit |
+| À refaire | Le fichier des comptes est écrit, code 0, puis un compte est bloqué | Refus, son nom est écrit. Fermeture après un nouveau passage |
 
 #### SOC-RG-06 — Date comptable d'une opération
 
@@ -561,3 +562,9 @@ La conception a montré que ces points étaient incomplets ou contradictoires.
 | SOC-RG-17 | Rien sur l'émission | Pas de nouvel envoi tant que le précédent n'est pas écrit |
 | SOC-RG-18 | Rien sur le temps écoulé entre demande et validation | Les règles sont contrôlées deux fois |
 | Section 5 | L'état de la journée était une colonne | Il est donné par la table |
+
+## 17. Précision de la version 1.2
+
+| Règle | Avant | Maintenant |
+| --- | --- | --- |
+| SOC-RG-05 | Un passage réussi le restait jusqu'à la fermeture | Un passage dont le résultat est devenu faux est à refaire, et compte comme absent |

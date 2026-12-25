@@ -128,13 +128,15 @@ def test_connexion_coupee_par_db2(chaine):
 
 
 @pytest.mark.regle("SOC-RG-19")
-@pytest.mark.parametrize("numero", [-4, 5], ids=["ancienne", "recente"])
-def test_autre_version_de_la_base(chaine, numero):
+@pytest.mark.parametrize("ecart", [-1, 1], ids=["ancienne", "recente"])
+def test_autre_version_de_la_base(chaine, ecart):
     """Une base plus ancienne ou plus récente que les programmes : code 12 dès le démarrage, sans aucune trace."""
     passages = "SELECT CHAR(COUNT(*)) FROM SOC.TBSOCPAS"
     avant, nombre = chaine.etat(), outil.lignes(BASE, passages)
-    # La version est le plus grand numéro : -4 à la place de 4 laisse 3.
-    chaine.sql(f"UPDATE TBSOCVER SET VER_NUMERO = {numero} WHERE VER_NUMERO = 4")
+    # La version est le plus grand numéro : le dernier, mis à zéro, laisse l'avant-dernier.
+    derniere = len(outil.scripts())
+    numero = 0 if ecart < 0 else derniere + 1
+    chaine.sql(f"UPDATE TBSOCVER SET VER_NUMERO = {numero} WHERE VER_NUMERO = {derniere}")
     try:
         comptes = [
             chaine.lancer(chaine.fichier(action(), detail("20270201", "400", "CAL-JOURS-MINI"))).compte(),
@@ -142,7 +144,7 @@ def test_autre_version_de_la_base(chaine, numero):
             chaine.emission().compte(),
         ]
     finally:
-        chaine.sql("UPDATE TBSOCVER SET VER_NUMERO = 4 WHERE VER_NUMERO IN (5, -4)")
+        chaine.sql(f"UPDATE TBSOCVER SET VER_NUMERO = {derniere} WHERE VER_NUMERO = {numero}")
     assert [compte.code for compte in comptes] == [12] * 3, comptes
     assert all(any("CONNEXION REFUSEE" in ligne for ligne in compte.lignes) for compte in comptes), comptes
     assert (chaine.etat(), outil.lignes(BASE, passages)) == (avant, nombre)

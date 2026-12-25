@@ -10,32 +10,40 @@ Visual COBOL (Windows), IBMCOB pour GnuCOBOL (Linux).
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import base as outil
+from perimetres import CODES
 
 RACINE = outil.RACINE
 WINDOWS = os.name == "nt"
 PILOTE = RACINE / "tests/acces/PGSOCAPB.cbl"
 # Une erreur dans un module n'en crée aucun ; les vues non engagées sont interdites (CS).
-OPTIONS = "ISOLATION CS DATETIME ISO SQLERROR NOPACKAGE VALIDATE BIND COLLECTION SOC QUALIFIER SOC"
+OPTIONS = "ISOLATION CS DATETIME ISO SQLERROR NOPACKAGE VALIDATE BIND"
+NOM_MODULE = re.compile(rf"DA({CODES})[A-Z0-9]{{3}}")
 
 
 def precompiler(base: str, dossier: Path, sources: Path = RACINE / "src/base") -> list[str]:
-    """Produit un .cbl par module et l'enregistre dans la base. Tout ou rien."""
+    """Produit un .cbl par module et l'enregistre dans la base, au schéma de son périmètre. Tout ou rien."""
     cible = "MFCOB" if WINDOWS else "IBMCOB"
-    modules = sorted(chemin.stem for chemin in sources.glob("DASOC*.sqb"))
+    modules = sorted(chemin.stem for chemin in sources.glob("*.sqb"))
     if not modules:
         raise outil.ErreurBase(f"aucun module dans {sources}")
     ordres = []
     for module in modules:
+        nom = NOM_MODULE.fullmatch(module)
+        if not nom:
+            raise outil.ErreurBase(f"nom de module refusé : {module}")
+        schema = nom[1]
         shutil.copyfile(sources / f"{module}.sqb", dossier / f"{module}.sqb")
         ordres += [
-            f"PREP {module}.sqb PACKAGE USING {module} TARGET {cible} {OPTIONS};",
-            f"GRANT EXECUTE ON PACKAGE SOC.{module} TO USER SOCEXE;",
+            f"PREP {module}.sqb PACKAGE USING {module} TARGET {cible} {OPTIONS}"
+            f" COLLECTION {schema} QUALIFIER {schema};",
+            f"GRANT EXECUTE ON PACKAGE {schema}.{module} TO USER SOCEXE;",
         ]
     outil.executer(base, "\n".join([*ordres, "COMMIT;"]), depuis=dossier)
     return modules

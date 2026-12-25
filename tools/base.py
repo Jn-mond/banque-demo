@@ -1,4 +1,4 @@
-"""Crée une base Db2 du socle et y applique les scripts de sql/, dans l'ordre.
+"""Crée la base Db2 de la banque et y applique les scripts de sql/, dans l'ordre.
 
     python tools/base.py creer NOM       base vide, sans aucun droit pour PUBLIC
     python tools/base.py installer NOM   scripts manquants, une transaction chacun
@@ -16,9 +16,11 @@ import sys
 import tempfile
 from pathlib import Path
 
+from perimetres import CODES
+
 RACINE = Path(__file__).resolve().parents[1]
 NOM_BASE = re.compile(r"[A-Z][A-Z0-9]{0,7}")
-NOM_SCRIPT = re.compile(r"SOC(\d{3})-[a-z-]+\.sql")
+NOM_SCRIPT = re.compile(rf"(?:{CODES})(\d{{3}})-[a-z-]+\.sql")
 # Codes de sortie de db2 : 0 fait, 1 aucune ligne, 2 avertissement, 4 et plus erreur.
 ERREUR = 4
 
@@ -64,22 +66,26 @@ def lignes(base: str, requete: str) -> list[str]:
 
 
 def scripts(dossier: Path = RACINE / "sql") -> list[tuple[int, Path]]:
-    """Scripts numérotés à partir de 1, sans trou."""
+    """Scripts dans l'ordre des numéros, à partir de 1, sans trou. La numérotation est commune aux périmètres."""
     trouves = []
-    for chemin in sorted(dossier.glob("*.sql")):
+    for chemin in dossier.glob("*.sql"):
         nom = NOM_SCRIPT.fullmatch(chemin.name)
         if not nom or len(chemin.name) > 40:
             raise ErreurBase(f"nom de script refusé : {chemin.name}")
         trouves.append((int(nom[1]), chemin))
+    trouves.sort()
     if [numero for numero, _ in trouves] != list(range(1, len(trouves) + 1)):
         raise ErreurBase("numéros de scripts en double ou manquants")
     return trouves
 
 
 def deja_appliques(base: str) -> list[str]:
+    """Noms des scripts appliqués, dans l'ordre des numéros."""
     if not lignes(base, "SELECT TABNAME FROM SYSCAT.TABLES WHERE TABSCHEMA = 'SOC' AND TABNAME = 'TBSOCVER'"):
         return []
-    return lignes(base, "SELECT RTRIM(VER_SCRIPT) FROM SOC.TBSOCVER")
+    # DIGITS donne dix chiffres : l'ordre du texte est alors celui des numéros.
+    appliques = lignes(base, "SELECT DIGITS(VER_NUMERO) CONCAT RTRIM(VER_SCRIPT) FROM SOC.TBSOCVER")
+    return [ligne[10:] for ligne in appliques]
 
 
 def installer(base: str, dossier: Path = RACINE / "sql") -> list[str]:
