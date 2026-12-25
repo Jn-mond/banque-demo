@@ -2,7 +2,7 @@
 
 Banque de démonstration en COBOL, construite périmètre par périmètre. Toutes les données sont synthétiques.
 
-**État : cadrage validé le 23/12/2026.** La spécification du socle est validée le 23/12/2026. Db2 est essayé avec Visual COBOL et avec GnuCOBOL. Conception du socle validée. Les sept étapes de la construction sont faites : le lot 1 du socle est complet. Il n'est pas exécuté sur z/OS. La spécification du référentiel est validée le 24/12/2026 ; son code n'est pas commencé.
+**État : cadrage validé le 23/12/2026.** La spécification du socle est validée le 23/12/2026. Db2 est essayé avec Visual COBOL et avec GnuCOBOL. Conception du socle validée. Les sept étapes de la construction sont faites : le lot 1 du socle est complet. Il n'est pas exécuté sur z/OS. La spécification du référentiel est validée le 24/12/2026 et sa conception le 25/12/2026 ; son code n'est pas commencé.
 
 | Document | Contenu |
 | --- | --- |
@@ -11,6 +11,7 @@ Banque de démonstration en COBOL, construite périmètre par périmètre. Toute
 | [Spécification du socle, lot 1](docs/specs/SOC_LOT1.md) | Date comptable, calendrier, paramètres, échanges, traces, normes communes. Validée |
 | [Conception du socle, lot 1](docs/conception/SOC_LOT1.md) | Tables, droits, programmes, fichiers, tests, ordre de construction. Validée |
 | [Spécification du référentiel, lot 1](docs/specs/REF_LOT1.md) | Personnes, comptes, mandataires, blocages, clôture. Validée |
+| [Conception du référentiel, lot 1](docs/conception/REF_LOT1.md) | Tables, droits, programmes, fichiers, tests, ordre de construction. Validée |
 | [Livrer une version](docs/LIVRAISON.md) | Archive, recette, approbation, réglages GitHub |
 | [Journal des versions](CHANGELOG.md) | Contenu et limites de chaque version |
 | [Modèle de spécification](docs/modeles/SPECIFICATION.md) | À copier pour chaque lot |
