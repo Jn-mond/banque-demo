@@ -23,7 +23,8 @@ def lancer(programme: str, entree: str = "") -> list[str]:
         sysin = Path(temporaire, "SYSIN")
         sysin.write_text(entree, encoding="ascii")
         with open(sysin, encoding="ascii") as flux:
-            resultat = subprocess.run([executable], stdin=flux, capture_output=True, text=True, check=True, timeout=60,
+            resultat = subprocess.run([executable], stdin=flux, capture_output=True, check=True, timeout=60,
+                                      encoding="iso8859-15",
                                       env={**os.environ, "COB_LIBRARY_PATH": str(dossier), "dd_SYSIN": str(sysin)})
     return resultat.stdout.splitlines()
 

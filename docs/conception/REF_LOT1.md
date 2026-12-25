@@ -171,6 +171,13 @@ Précisions :
 
 - **Caractères admis** : lettres accentuées ou non de l'ISO 8859-15, chiffres, espace, signes courants de l'ASCII, `°` et `€`. Tout autre octet est refusé. Un fichier envoyé par erreur en UTF-8 est reconnu : la suite d'octets d'une lettre accentuée ou de `ł` est refusée.
 - **Comparaison** (`SPREFCLE`) : majuscules sans accent, `Œ` devient `OE`, tiret et apostrophe deviennent un espace, les espaces répétés n'en font qu'un. `Anne-Marie` égale `ANNE MARIE`, mais `D'Arc` ne devient pas `Darc`.
+- **Signes admis** : ``! " # $ % & ' ( ) * + , - . / : ; = ? @ _``. Sont refusés `< > [ \ ] ^ { | } ~` et l'accent grave seul, ainsi que l'espace insécable. Un texte en UTF-8 dont chaque octet serait admis est reconnu à la suite de ses octets.
+- **Valeur entière** : ces sous-programmes reçoivent les 100 positions de la rubrique. Rien n'est coupé avant le contrôle.
+- **Donnée absente** : une donnée obligatoire faite seulement de signes, comme `-`, est absente. Une valeur qui commence par un espace est refusée (1002).
+- **Pays** : deux lettres majuscules. L'existence du pays n'est pas contrôlée : la spécification ne demande pas de liste.
+- **SIREN** : neuf zéros sont refusés (0303). Leur clé est juste, mais ils ne désignent personne.
+- **Trois mois d'un extrait** : même convention que RG-23. Si le jour n'existe pas, le délai finit le premier jour du mois suivant : un extrait du 30/11/2026 est encore valable le 28/02/2027.
+- **Type de client** : un seul des deux montants sous le seuil suffit pour une microentreprise, comme dans la base. Une `entreprise` aux petits chiffres est acceptée : elle peut appartenir à un groupe qui dépasse les seuils. Un montant s'écrit comme un paramètre du socle : `2000000.00`.
 - **IBAN** : le reste de la division par 97 se calcule par morceaux. Aucun nombre ne dépasse 18 chiffres.
 - **Deux mois** : Db2 ramène le 31/12 au 28/02. La règle demande le 01/03 : le calcul est donc fait par `SPREFDEL`, jamais par la base, qui vérifie seulement un minimum.
 
@@ -438,12 +445,12 @@ Les trois exemples de chaque règle sont testés : en Gherkin si la règle se v�
 | RG-02 | `SPREFIDE`, `SPSOCDAT` | `IDP` | 0201 donnée absente, 0202 date fausse ou à venir | Chaque donnée absente |
 | RG-03 | `SPREFIDE`, `SPREFSIR` | `IDS` | 0301 donnée absente, 0302 clé fausse, 0303 pas 9 chiffres | Propriété : comparaison avec Python |
 | RG-04 | `SPREFAGE` | — | 0401 mineur | Né un 29 février ; propriété sur 100 ans |
-| RG-05 | `SPREFJUS`, `SPREFDEL` | `JUS` | 0501 périmé, 0502 extrait trop vieux, 0503 type impossible, 0504 incomplet, 0505 extrait à venir | Fins de mois |
+| RG-05 | `SPREFJUS`, `SPREFDEL` | `JUS` | 0501 périmé, 0502 extrait trop vieux, 0503 type impossible, 0504 incomplet, 0505 extrait à venir, 0506 date impossible | Fins de mois |
 | RG-06 | `SPREFOUV`, `SPREFMAN` | — | 0601 personne non vérifiée | Titulaire, mandataire, représentant |
 | RG-07 | `SPREFOUV` | `BEF`, `REP` | 0701 sans représentant, 0702 sans bénéficiaire, 0703 taux de 25 ou moins, 0704 défaut alors qu'un autre existe, 0705 pouvoir sans pièce | 25,00 et 25,01 |
 | RG-08 | `SPREFCLE`, `DAREFPER` | Clé de `UNI` | 0801 déjà connue, 0802 SIREN déjà connu, 0803 homonyme déclaré sans raison | Deux créations en même temps ; chaque lettre accentuée |
-| RG-09 | `SPREFTYP` | `TYP` | 0901 type impossible, 0902 chiffres absents, 0903 trop grande | 9 et 10 personnes, 2 000 000,01 |
-| RG-10 | `SPREFIDE` | Longueurs | 1001 trop long, 1002 caractère refusé, 1003 ville ou pays absent | Les 256 octets ; fichier en UTF-8 |
+| RG-09 | `SPREFTYP` | `TYP` | 0901 type impossible, 0902 chiffres absents, 0903 trop grande, 0904 chiffre mal écrit, 0905 chiffres donnés pour un consommateur | 9 et 10 personnes, 2 000 000,01 |
+| RG-10 | `SPREFIDE` | Longueurs | 1001 trop long, 1002 caractère refusé, 1003 ville ou pays absent, 1004 pays mal écrit, 1005 texte vide | Les 256 octets ; fichier en UTF-8 |
 | RG-11 | `SPREFTPE`, `DAREFPER` | 75001 | 1101 justificatif absent, 1102 raison absente, 1103 donnée réservée à une correction, 1104 rien à changer | Lecture à chaque date |
 | RG-12 | `SPREFIBA`, `DAREFNUM` | IBAN unique, `NUM` | — | Propriété : clés comparées à Python |
 | RG-13 | `SPREFOUV`, `SPREFTOU` | `CPT` | 1301 convention à venir, 1302 nombre de titulaires, 1303 société non individuelle, 1304 personne inconnue ou décédée | Panne après chaque appel |
@@ -479,6 +486,7 @@ Un compte ou une personne absents de la base donnent `0001` et `0002`. Les motif
 | 0016 | Numérotation épuisée |
 | 0017 | `CGE` ne répond pas |
 | 0018 | Fichier modifié pendant le traitement |
+| 0021 à 0026 | Appel impossible d'un sous-programme de règles : c'est un défaut du programme qui appelle |
 
 Pannes de la section 8 de la spécification :
 
@@ -508,8 +516,8 @@ Chaque ligne est une PR, avec ses tests écrits d'abord.
 | Ordre | Contenu | Ce que cela prouve |
 | --- | --- | --- |
 | 1 | Changements du socle (section 9), outils à plusieurs périmètres | Le socle marche toujours, et une base 0.1.0 se met à jour |
-| 2 | Règles des personnes : `IDE`, `SIR`, `AGE`, `JUS`, `CLE`, `TYP` | Les règles 02 à 10, sans base |
-| 3 | Règles des comptes et des demandes : `IBA`, `OUV`, `MAN`, `ETA`, `DEL`, `RUB`, `ACT` | Les règles 12 à 25 et 30, sans base |
+| 2 | Règles des personnes : `IDE`, `SIR`, `AGE`, `JUS`, `CLE`, `TYP`, et `DEL` pour les trois mois d'un extrait | Les règles 02 à 05 et 08 à 10, sans base |
+| 3 | Règles des comptes et des demandes : `IBA`, `OUV`, `MAN`, `ETA`, `RUB`, `ACT`, et les autres délais de `DEL` | Les règles 06, 07, 12 à 25 et 30, sans base |
 | 4 | Scripts de `REF` | Les barrières |
 | 5 | Modules `DAREF` | L'accès à la base, les verrous |
 | 6 | `PGREFDEM`, `SPREFTPE`, `PGREFRET` | **Une personne créée à deux, du fichier à la réponse** |

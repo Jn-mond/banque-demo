@@ -26,3 +26,34 @@ Générée par `tools/tracabilite.py`.
 | SOC-RG-20 | Une trace ne s'efface pas | en_cours | — | test_acces.py, test_base.py | — |
 | SOC-RG-21 | Montants exacts | en_cours | UTSOCMNT.cbl | test_montants.py | rg21_montants.feature |
 | SOC-RG-22 | Un seul arrondi par défaut | en_cours | UTSOCMNT.cbl | test_montants.py | rg21_montants.feature |
+| REF-RG-01 | Un numéro stable, sans signification | a_faire | — | — | — |
+| REF-RG-02 | Identité complète d'une personne physique | en_cours | — | test_personnes.py | ref_personnes.feature |
+| REF-RG-03 | Identité complète d'une société | en_cours | — | test_personnes.py | ref_personnes.feature |
+| REF-RG-04 | Majorité | en_cours | — | test_personnes.py | ref_personnes.feature |
+| REF-RG-05 | Un justificatif valable | en_cours | — | test_personnes.py | ref_personnes.feature |
+| REF-RG-06 | Rien sans identité vérifiée | a_faire | — | — | — |
+| REF-RG-07 | Qui engage et qui contrôle une société | a_faire | — | — | — |
+| REF-RG-08 | Une personne n'est enregistrée qu'une fois | en_cours | — | test_personnes.py | ref_personnes.feature |
+| REF-RG-09 | Type de client | en_cours | — | test_personnes.py | ref_personnes.feature |
+| REF-RG-10 | Nom et adresse, jamais coupés | en_cours | — | test_personnes.py | ref_personnes.feature |
+| REF-RG-11 | Une modification garde l'ancienne valeur | a_faire | — | — | — |
+| REF-RG-12 | L'IBAN est calculé et ne sert qu'une fois | a_faire | — | — | — |
+| REF-RG-13 | Ouverture | a_faire | — | — | — |
+| REF-RG-14 | Compte joint | a_faire | — | — | — |
+| REF-RG-15 | Le compte joint devient indivis si un titulaire le dénonce | a_faire | — | — | — |
+| REF-RG-16 | États d'un compte | a_faire | — | — | — |
+| REF-RG-17 | Donner un mandat | a_faire | — | — | — |
+| REF-RG-18 | Fin d'un mandat | a_faire | — | — | — |
+| REF-RG-19 | Un blocage a une cause | a_faire | — | — | — |
+| REF-RG-20 | Bloquer vite, débloquer à deux | a_faire | — | — | — |
+| REF-RG-21 | Décès d'une personne | a_faire | — | — | — |
+| REF-RG-22 | Clôture demandée par le client | a_faire | — | — | — |
+| REF-RG-23 | Clôture décidée par la banque | a_faire | — | — | — |
+| REF-RG-24 | Conditions pour clore | a_faire | — | — | — |
+| REF-RG-25 | Un compte clos l'est pour toujours | a_faire | — | — | — |
+| REF-RG-26 | Une seule réponse sur l'usage d'un compte | a_faire | — | — | — |
+| REF-RG-27 | Renoncer à la vérification du bénéficiaire | a_faire | — | — | — |
+| REF-RG-28 | Les noms qui désignent le titulaire | a_faire | — | — | — |
+| REF-RG-29 | Ce qui devra être déclaré à FICOBA | a_faire | — | — | — |
+| REF-RG-30 | Deux personnes, sauf pour protéger | a_faire | — | — | — |
+| REF-RG-31 | Une demande, une référence, une trace | a_faire | — | — | — |
