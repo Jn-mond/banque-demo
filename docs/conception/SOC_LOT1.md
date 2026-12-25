@@ -1,7 +1,7 @@
 # Conception — Socle (`SOC`), lot 1
 
 - Statut : **validée le 23/12/2026**
-- Du 23/12/2026, pour la [spécification](../specs/SOC_LOT1.md) 1.1
+- Du 23/12/2026, pour la [spécification](../specs/SOC_LOT1.md) 1.1. Mise à jour le 25/12/2026 pour la 1.2, avec la section 9 de la [conception du référentiel](REF_LOT1.md)
 - Ce document ne contient pas de code. Il fixe les tables, les programmes, les fichiers et les tests
 
 ## 1. Vue d'ensemble
@@ -49,6 +49,7 @@ La norme type (2) + application (3) + objet (3) est étendue à la base. **Quatr
 | `TR` | Déclencheur |
 | `SQ` | Séquence |
 
+- Scripts : le périmètre, un numéro et un titre, comme `SOC005-perimetres.sql`. Une base a une seule version : la numérotation est la même pour tous les périmètres. Un script livré ne change plus ; une correction est un nouveau script.
 - Contraintes : `CK`, `FK` ou `UQ`, puis `SOC`, les deux premières lettres de la table et un chiffre.
 - Colonnes : les trois lettres de l'objet, comme `CAL_DATE` dans `TBSOCCAL`. La variable hôte ajoute `H-` : `H-CAL-DATE`.
 - Une copie porte les six caractères du composant qu'elle sert. Deux composants appelés n'ont donc jamais les mêmes six caractères : `SPSOCxxx` et `DASOCxxx` ne partagent aucun objet. Un programme principal n'est pas appelé : `PGSOCACT` peut avoir l'objet de `DASOCACT`.
@@ -85,6 +86,7 @@ Les **définitions** de paramètres arrivent par un script de livraison, avec le
 | --- | --- | --- |
 | `TBSOCPAS` début d'un passage | `PAS_NUMERO BIGINT` clé, `PAS_TRAIT CHAR(8)`, `PAS_VERSION CHAR(11)`, `PAS_DATE DATE` facultatif avant la première ouverture, `PAS_HEURE` | Numéro donné par la séquence `SQSOCPAS` |
 | `TBSOCFIN` fin d'un passage | `FIN_NUMERO BIGINT` clé, `FIN_HEURE`, `FIN_CODE SMALLINT`, `FIN_LUS BIGINT`, `FIN_ECRITS BIGINT` | Le début existe. Code 0, 4, 12 ou 16 |
+| `TBSOCINV` passage à refaire | `INV_NUMERO BIGINT` clé, le passage à refaire, `INV_PASSAGE BIGINT`, celui qui l'a rendu faux | Le premier est fini, le second existe, et ils sont différents |
 
 ### Actions sensibles
 
@@ -100,7 +102,7 @@ Les **définitions** de paramètres arrivent par un script de livraison, avec le
 | Table | Colonnes | Contrôles de la base |
 | --- | --- | --- |
 | `TBSOCCPT` compteur de références | `CPT_PERIMETRE CHAR(3)`, `CPT_DATE DATE`, clé sur les deux, `CPT_DERNIER BIGINT` | De 1 à 9 999 999 999 |
-| `TBSOCENV` envois | `ENV_CONTRAT CHAR(10)`, `ENV_EMETTEUR CHAR(3)`, `ENV_NUMERO INTEGER`, clé sur les trois, `ENV_DATE DATE`, `ENV_EMPREINTE CHAR(64)` facultatif pour un envoi émis par `SOC`, `ENV_PASSAGE BIGINT` | Numéro de 1 à 999 999 999 |
+| `TBSOCENV` envois | `ENV_CONTRAT CHAR(10)`, `ENV_EMETTEUR CHAR(3)`, `ENV_NUMERO INTEGER`, clé sur les trois, `ENV_DATE DATE`, `ENV_EMPREINTE CHAR(64)` facultatif pour un envoi émis par `SOC` ou `REF`, `ENV_PASSAGE BIGINT` | Numéro de 1 à 999 999 999 |
 | `TBSOCECR` envois écrits | `ECR_CONTRAT CHAR(10)`, `ECR_NUMERO INTEGER`, clé sur les deux, `ECR_PASSAGE BIGINT` | Le passage existe |
 | `TBSOCVER` version de la base | `VER_NUMERO INTEGER` clé, `VER_SCRIPT CHAR(40)`, `VER_HEURE` | — |
 
@@ -108,7 +110,7 @@ Les **définitions** de paramètres arrivent par un script de livraison, avec le
 
 | Tables | Ce qui est refusé | Code Db2 |
 | --- | --- | --- |
-| `PAS`, `FIN`, `ACT`, `DET`, `DEC`, `REJ`, `JOU`, `ENV`, `ECR` | Toute modification, tout effacement | 75001 |
+| `PAS`, `FIN`, `INV`, `ACT`, `DET`, `DEC`, `REJ`, `JOU`, `ENV`, `ECR` | Toute modification, tout effacement | 75001 |
 | `CAL` | Effacer un jour. Ajouter ou modifier un jour qui ne suit pas la journée ouverte | 75002 |
 | `VAL` | Modifier. Ajouter ou annuler une valeur dont la date d'effet ne suit pas la journée ouverte | 75002 |
 | `ATT` | Effacer. Ajouter un traitement dont le début ne suit pas la journée ouverte. Modifier autre chose que la fin, poser une fin antérieure à la journée ouverte, ou toucher à une fin dépassée | 75002 |
@@ -169,7 +171,7 @@ Précisions fixées à l'étape 2 de la construction :
 | Nom | Fonctions |
 | --- | --- |
 | `DASOCCNX` | Se connecter, vérifier la base et sa version, valider, annuler, se déconnecter. Poser un repère, et y revenir pour défaire un essai |
-| `DASOCPAS` | Écrire le début en retenant la date ouverte, écrire la fin, donner les traitements attendus qui manquent |
+| `DASOCPAS` | Écrire le début en retenant la date ouverte, écrire la fin, donner les traitements attendus qui manquent, rendre un passage à refaire |
 | `DASOCJOU` | Lire la date, la **retenir** en partage pour une opération, la verrouiller pour fermer, avancer, première ouverture |
 | `DASOCCAL` | Lire un jour, chercher l'ouvrable suivant ou précédent, donner le dernier jour connu, poser un jour |
 | `DASOCPAR` | Lire une définition, lire la valeur en vigueur, ajouter ou annuler une valeur |
@@ -216,7 +218,7 @@ L'étape 4 précède l'étape 7. Un traitement qui a noté son début avant l'é
 
 Précisions fixées à l'étape 6 de la construction :
 
-- Tous les traitements qui manquent sont nommés, avec leur raison : `ABSENT`, `SANS FIN`, ou le code rendu.
+- Tous les traitements qui manquent sont nommés, avec leur raison : `ABSENT`, `SANS FIN`, le code rendu, ou `A REFAIRE`.
 - La durée minimale du calendrier est celle en vigueur le jour qui s'ouvre. Sans valeur, la fermeture est refusée.
 - `PGSOCFER` ne peut pas être déclaré traitement attendu : il se verrait lui-même « sans fin », et la journée ne fermerait jamais. `SPSOCSEN` le refuse, motif 58. L'enlever reste permis.
 - Les motifs 90 à 98 viennent de `SPSOCCLO`. S'y ajoutent 66, `SOCPRM` absent, incomplet ou avec autre chose que la date ; 67, aucune valeur de `CAL-JOURS-MINI` ; 39, plus de numéro d'envoi. Le motif est dans le compte rendu du programme ; la base garde le passage et son code 12.
@@ -520,6 +522,15 @@ Ce qu'il faut pour que cela marche :
 - côté client, une instance Db2 avec ses dossiers `lib64`, `msg`, `conv` et `security64`, et un fichier `db2dsdriver.cfg` qui nomme la base et son adresse.
 
 IBM ne cite pas GnuCOBOL parmi les compilateurs pris en charge : à chaque nouvelle version de Db2 ou de GnuCOBOL, ces cas sont à rejouer.
+
+### Mise à jour du 25/12/2026, version 5 de la base
+
+Vérifié sur le poste, avec Visual COBOL et Db2 12.1.4. GnuCOBOL avec Db2 est vérifié par la CI.
+
+- **Reprise** : une base 0.1.0 remplie reçoit `SOC005-perimetres.sql` sans qu'aucune ligne change (`test_mise_a_jour_d_une_base_0_1_0`). L'empreinte des quatre scripts livrés est contrôlée : un script livré ne peut plus changer.
+- **À refaire** : le dernier passage réussi du jour est marqué, une seule fois, même si une relance a échoué depuis. Une fermeture lancée au même moment attend.
+- **Autre périmètre** : un script `REF` passe après ceux du socle, et un module `DAREF` est lié au schéma `REF`.
+- 20 erreurs ont été mises une à une dans le script, les modules, `PGSOCFER` et les outils : les tests les voient toutes.
 
 Reste à prouver pendant la construction :
 

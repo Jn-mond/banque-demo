@@ -10,8 +10,10 @@ import csv
 import re
 from pathlib import Path
 
+from perimetres import CODES
+
 RACINE = Path(__file__).resolve().parents[1]
-NOM = re.compile(r"(PG|SP|DA|CP|UT)SOC[A-Z0-9]{3}")
+NOM = re.compile(rf"(PG|SP|DA|CP|UT)({CODES})[A-Z0-9]{{3}}")
 DONNEE = re.compile(r"(0[1-9]|[1-4]\d|77|88)\s+([A-Z0-9][A-Z0-9-]*)\s*(.*)", re.S)
 SECTIONS = {"WORKING-STORAGE": ("W-",), "LOCAL-STORAGE": ("L-",), "LINKAGE": (), "FILE": ("F-",)}
 # Écart connu de VirementSepa, à corriger en phase 3 (spécification, section 12).
@@ -123,12 +125,12 @@ def ecarts_forme(chemin: Path) -> list[str]:
 
 
 def comptes_rendus(copie: str) -> list[str]:
-    """Valeurs des niveaux 88 du compte rendu (zone dont le nom finit par -RC)."""
+    """Valeurs des niveaux 88 du compte rendu (zone dont le nom finit par -RC) : deux ou quatre chiffres."""
     codes, dans_le_compte_rendu = [], False
     for phrase in phrases(copie):
         donnee = DONNEE.fullmatch(phrase)
         if donnee and donnee[1] != "88":
             dans_le_compte_rendu = donnee[2].endswith("-RC")
         elif donnee and dans_le_compte_rendu:
-            codes += re.findall(r"\b\d\d\b", donnee[3])
+            codes += re.findall(r"\b(?:\d\d){1,2}\b", donnee[3])
     return codes

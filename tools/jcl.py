@@ -1,4 +1,4 @@
-"""Contrôle des JCL du socle : ils ne sont pas exécutés, leur accord avec les programmes est donc vérifié ici.
+"""Contrôle des JCL : ils ne sont pas exécutés, leur accord avec les programmes est donc vérifié ici.
 
 Chaque programme reçoit ses fichiers, avec la bonne longueur. Un code retour de plus de 4 arrête la suite. Un
 fichier n'est catalogué que par une copie qui finit en ABEND si elle échoue : sur z/OS, DELETE en troisième
@@ -10,6 +10,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 from typing import NamedTuple
+
+from perimetres import CODES
 
 RACINE = Path(__file__).resolve().parents[1]
 SYSTEME = {"STEPLIB", "SYSTSPRT", "SYSTSIN", "SYSOUT", "SYSUDUMP"}
@@ -75,7 +77,7 @@ def ecarts_programme(etape: Etape) -> list[str]:
 
 def ecarts(fichier: str, contenu: bytes) -> list[str]:
     travail, liste = Path(fichier).stem, []
-    if not re.fullmatch(r"SOCJ\d{4}\.jcl", fichier):
+    if not re.fullmatch(rf"(?:{CODES})J\d{{4}}\.jcl", fichier):
         liste.append("nom du fichier hors norme")
     if not contenu.isascii():
         liste.append("caractère non ASCII")

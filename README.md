@@ -2,7 +2,7 @@
 
 Banque de démonstration en COBOL, construite périmètre par périmètre. Toutes les données sont synthétiques.
 
-**État : cadrage validé le 23/12/2026.** La spécification du socle est validée le 23/12/2026. Db2 est essayé avec Visual COBOL et avec GnuCOBOL. Conception du socle validée. Les sept étapes de la construction sont faites : le lot 1 du socle est complet. Il n'est pas exécuté sur z/OS. La spécification du référentiel est validée le 24/12/2026 et sa conception le 25/12/2026 ; son code n'est pas commencé.
+**État : cadrage validé le 23/12/2026.** La spécification du socle est validée le 23/12/2026. Db2 est essayé avec Visual COBOL et avec GnuCOBOL. Conception du socle validée. Les sept étapes de la construction sont faites : le lot 1 du socle est complet. Il n'est pas exécuté sur z/OS. La spécification du référentiel est validée le 24/12/2026 et sa conception le 25/12/2026. Étape 1 sur 12 de sa construction faite : le socle accueille un second périmètre.
 
 | Document | Contenu |
 | --- | --- |

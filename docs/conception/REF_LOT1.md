@@ -296,7 +296,7 @@ Le pouvoir d'un mandataire est toujours jugé sur le terme lui-même. Il ne dép
 | --- | --- | --- |
 | 1 | Début du passage, **valider** | Identique |
 | 2 | Lire le dernier fichier pris. S'il n'est pas terminé : 12 | Retenir la journée, prendre `REF` en partage |
-| 3 | Numéro d'envoi : celui de `REFDEMANDE` | Dernier envoi du jour, s'il n'est pas à refaire ; sinon le suivant |
+| 3 | Numéro d'envoi : celui de `REFDEMANDE` | Dernier envoi du jour ; le suivant si, depuis cet envoi, un passage de `PGREFCOM` a été marqué à refaire |
 | 4 | Écrire le fichier sous un nom provisoire | Identique |
 | 5 | Noter l'envoi et la fin, **valider** | Identique |
 
@@ -422,8 +422,8 @@ Ils suivent les règles du socle : fichiers temporaires, puis parution par une c
 | Changement | Pourquoi |
 | --- | --- |
 | `TBSOCENV` accepte un envoi sans empreinte si l'émetteur est `SOC` **ou `REF`**, et `DASOCENV` reconnaît les deux | Aujourd'hui, seul `SOC` peut émettre |
-| Nouvelle table `TBSOCINV` : `INV_NUMERO BIGINT` clé, le passage à refaire, et `INV_PASSAGE BIGINT`, celui qui l'a rendu faux. `DASOCPAS` l'écrit, et `PGSOCFER` nomme le traitement avec la raison `A REFAIRE` | R-11. Servira à tous les périmètres |
-| `DASOCCNX` attend la version 9 de la base | Cinq scripts s'ajoutent (section 11) |
+| Nouvelle table `TBSOCINV` : `INV_NUMERO BIGINT` clé, le passage à refaire, et `INV_PASSAGE BIGINT`, celui qui l'a rendu faux. `DASOCPAS` marque le dernier passage **réussi** du jour, même si une relance a échoué ensuite, et `PGSOCFER` nomme le traitement avec la raison `A REFAIRE` | R-11. Servira à tous les périmètres |
+| `DASOCCNX` attend la version 9 de la base | Cinq scripts s'ajoutent (section 11). La version attendue suit le dernier script du dépôt : 5 après l'étape 1, 9 après l'étape 4 |
 | Outils : noms, traçabilité, installation et précompilation acceptent plusieurs périmètres | Ils ne connaissent que `SOC` |
 
 La spécification du socle passe en 1.2 : SOC-RG-05 précise qu'un traitement attendu dont le résultat est devenu faux compte comme absent.

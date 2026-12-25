@@ -84,6 +84,7 @@ def test_les_variables_hotes_portent_h():
 
 @pytest.mark.parametrize(("nom", "contenu", "ecart"), [
     ("SOCDATE.cbl", b"       PROGRAM-ID. SOCDATE.\n", "nom hors norme"),
+    ("SPXYZXXX.cbl", b"       PROGRAM-ID. SPXYZXXX.\n", "nom hors norme"),
     ("SPSOCXXX.cbl", b"       PROGRAM-ID. SPSOCYYY.\n", "PROGRAM-ID"),
     ("CPSOCXXX.cpy", b"      * " + b"X" * 65 + b"\n", "plus de 72 colonnes"),
     ("CPSOCXXX.cpy", "      * é\n".encode(), "non ASCII"),
@@ -95,8 +96,21 @@ def test_chaque_ecart_de_forme_est_vu(tmp_path, nom, contenu, ecart):
     assert len(ecarts) == 1 and ecart in ecarts[0]
 
 
+def test_un_autre_perimetre_suit_la_meme_norme(tmp_path):
+    chemin = tmp_path / "SPREFXXX.cbl"
+    chemin.write_bytes(b"       PROGRAM-ID. SPREFXXX.\n")
+    assert normes.ecarts_forme(chemin) == []
+
+
+def test_un_motif_a_deux_ou_quatre_chiffres():
+    """Deux chiffres au socle, quatre dans les autres périmètres : le numéro de la règle, puis un ordre."""
+    copie = source("01  RXXX-PARMS.", "    05 RXXX-RC  PIC 9(4).", "       88 RXXX-OK  VALUE 0000.",
+                   "       88 RXXX-A  VALUE 0801 0802.", "       88 RXXX-B  VALUE 91.")
+    assert normes.comptes_rendus(copie) == ["0000", "0801", "0802", "91"]
+
+
 def test_un_compte_rendu_a_un_numero_unique():
-    codes = [code for copie in COPIES for code in normes.comptes_rendus(copie.read_text()) if code != "00"]
+    codes = [code for copie in COPIES for code in normes.comptes_rendus(copie.read_text()) if code.strip("0")]
     assert len(codes) > 40 and sorted({c for c in codes if codes.count(c) > 1}) == []
 
 

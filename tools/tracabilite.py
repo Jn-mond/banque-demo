@@ -16,8 +16,11 @@ from pathlib import Path
 
 from behave.parser import parse_feature
 
+from perimetres import CODES
+
 RACINE = Path(__file__).resolve().parents[1]
-MOTIF = re.compile(r"SOC-RG-\d{2}")
+REGLE = rf"(?:{CODES})-RG-\d{{2}}"
+MOTIF = re.compile(REGLE)
 FAMILLES = ("COBOL", "Python", "Gherkin")
 
 
@@ -40,8 +43,12 @@ def cas_cobol_sans_regle(source: str) -> list[str]:
 def regles_python(source: str) -> set[str]:
     """Règles des étiquettes @pytest.mark.regle, et des cas Cas("nom", "règle", ...) de test_base.py."""
     marques = re.findall(r"^@pytest\.mark\.regle\(([^)]*)\)", source, re.M)
-    cas = re.findall(r"^ +(?:\*\()?Cas\(f?\"[^\"]*\", \"(SOC-RG-\d{2})\"", source, re.M)
+    cas = re.findall(rf"^ +(?:\*\()?Cas\(f?\"[^\"]*\", \"({REGLE})\"", source, re.M)
     return {regle for texte in marques + cas for regle in MOTIF.findall(texte)}
+
+
+def regles_gherkin(texte: str) -> set[str]:
+    return set(re.findall(rf"@({REGLE})", texte))
 
 
 def scenarios_sans_regle(texte: str) -> list[str]:
@@ -61,7 +68,7 @@ def collecter() -> dict[str, dict[str, set[str]]]:
         for regle in regles_python(chemin.read_text(encoding="utf-8")):
             couverture[regle]["Python"].add(chemin.name)
     for chemin in sorted((RACINE / "specs").glob("*.feature")):
-        for regle in re.findall(r"@(SOC-RG-\d{2})", chemin.read_text(encoding="utf-8")):
+        for regle in regles_gherkin(chemin.read_text(encoding="utf-8")):
             couverture[regle]["Gherkin"].add(chemin.name)
     return couverture
 

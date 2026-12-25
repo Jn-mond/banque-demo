@@ -8,6 +8,9 @@
       * L'EMPREINTE EST UN SHA-256 CUMULE : CHAQUE ENREGISTREMENT EST
       * AJOUTE A L'EMPREINTE DES PRECEDENTS. CHANGER, OTER OU DEPLACER
       * UNE LIGNE CHANGE LE RESULTAT.
+      *
+      * SOC ET REF EMETTENT DES FICHIERS. UN CONTRAT N'A QU'UN DE CES
+      * EMETTEURS : TBSOCECR NE NOMME QUE LE CONTRAT.
       *----------------------------------------------------------------*
        DATA DIVISION.
        WORKING-STORAGE SECTION.
@@ -59,7 +62,8 @@
                 FROM TBSOCENV
                 LEFT OUTER JOIN TBSOCECR
                   ON ECR_CONTRAT = ENV_CONTRAT
-                 AND ECR_NUMERO = ENV_NUMERO AND ENV_EMETTEUR = 'SOC'
+                 AND ECR_NUMERO = ENV_NUMERO
+                 AND ENV_EMETTEUR IN ('SOC', 'REF')
                WHERE ENV_CONTRAT = :H-ENV-CONTRAT
                  AND ENV_EMETTEUR = :H-ENV-EMETTEUR
                ORDER BY ENV_NUMERO DESC
@@ -79,7 +83,8 @@
                 FROM TBSOCENV
                 LEFT OUTER JOIN TBSOCECR
                   ON ECR_CONTRAT = ENV_CONTRAT
-                 AND ECR_NUMERO = ENV_NUMERO AND ENV_EMETTEUR = 'SOC'
+                 AND ECR_NUMERO = ENV_NUMERO
+                 AND ENV_EMETTEUR IN ('SOC', 'REF')
                WHERE ENV_CONTRAT = :H-ENV-CONTRAT
                  AND ENV_EMETTEUR = :H-ENV-EMETTEUR
                  AND ENV_NUMERO = :H-ENV-NUMERO

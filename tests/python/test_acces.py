@@ -16,7 +16,7 @@ import acces
 import base as outil
 from pilote import appeler
 from pilote_acces import Session
-from test_base import NEUVE, OUVERTE, REF1, REF2, REF3, TABLES, ordres
+from test_base import NEUVE, OUVERTE, REF1, REF2, REF3, REFAIRE, TABLES, ordres
 
 BASE = "SOCACCES"
 JOUR, DEMAIN = "20261223", "20261224"
@@ -32,7 +32,7 @@ def pilote(tmp_path_factory):
         outil.db2(f"UPDATE DB CFG FOR {BASE} USING LOCKTIMEOUT 3;\nACTIVATE DATABASE {BASE};\n")
         outil.installer(BASE)
         executable = acces.construire(BASE, tmp_path_factory.mktemp("acces"))
-        outil.executer(BASE, ordres("SET CURRENT SCHEMA = 'SOC'", *NEUVE, *OUVERTE, "COMMIT"))
+        outil.executer(BASE, ordres("SET CURRENT SCHEMA = 'SOC'", *NEUVE, *REFAIRE, *OUVERTE, "COMMIT"))
         yield executable
     finally:
         code, sortie = outil.db2(f"DEACTIVATE DATABASE {BASE};\nDROP DATABASE {BASE};\n", "-s")
@@ -315,6 +315,57 @@ def test_un_traitement_attendu(jouer, codes, motif):
 
 
 @pytest.mark.regle("SOC-RG-05")
+@pytest.mark.parametrize(
+    ("codes", "rendu", "motif"),
+    [
+        ([], "04", "A"),
+        ([0], "00", "R"),
+        ([4], "00", "R"),
+        ([12], "04", "E"),
+        ([None], "04", "S"),
+        ([0, 12], "00", "E"),
+        ([0, None], "00", "S"),
+        ([12, 4], "00", "R"),
+    ],
+)
+def test_rendre_un_passage_a_refaire(jouer, codes, rendu, motif):
+    """Le dernier passage réussi du jour est marqué, une seule fois. Un nouveau passage réussi suffit ensuite."""
+    premier = int(jouer(("PAS", "D", {"TRAIT": "ESSAI", "VERSION": "0"}))[0]["NUMERO"]) + 1
+
+    def passage(numero, code):
+        debut = ("PAS", "D", {"TRAIT": "PGVIRIMP", "VERSION": "0"})
+        fin = ("PAS", "F", {"NUMERO": numero, "CODE": code or 0, "LUS": 0, "ECRITS": 0})
+        return [debut] if code is None else [debut, fin]
+
+    refaire, manquant = ("PAS", "I", {"TRAIT": "PGVIRIMP", "NUMERO": 1}), ("PAS", "M", {"DATE": JOUR})
+    passages = [appel for numero, code in enumerate(codes, premier) for appel in passage(numero, code)]
+    suite = passage(premier + len(codes), 0)
+    rendus = jouer(*passages, refaire, manquant, refaire, *suite, manquant)[len(passages) :]
+    assert rcs(rendus) == [rendu, "00", "04", "00", "00", "04"]
+    assert (rendus[1]["TRAIT"], rendus[1]["MOTIF"]) == ("PGVIRIMP", motif)
+    if codes:
+        assert int(rendus[1]["NUMERO"]) == premier + len(codes) - 1
+
+
+@pytest.mark.regle("SOC-RG-05")
+def test_le_passage_marque_est_le_dernier_reussi(pilote, jouer):
+    """Réussi, réussi, puis en échec : le deuxième est marqué. Un autre traitement n'est pas touché."""
+    debut = {"TRAIT": "PGREFAIR", "VERSION": "0"}
+    rendus = jouer(*[("PAS", "D", debut)] * 3, ("PAS", "D", {**debut, "TRAIT": "PGTEMOIN"}), ("CNX", "V"))
+    numeros = [int(r["NUMERO"]) for r in rendus[:4]]
+    fins = [
+        ("PAS", "F", {"NUMERO": n, "CODE": c, "LUS": 0, "ECRITS": 0})
+        for n, c in zip(numeros, (0, 0, 12, 0), strict=True)
+    ]
+    assert rcs(jouer(*fins, ("PAS", "I", {"TRAIT": "PGREFAIR", "NUMERO": 1}), ("CNX", "V"))) == ["00"] * 6
+    marques = f"SELECT CHAR(INV_NUMERO) CONCAT CHAR(INV_PASSAGE) FROM SOC.TBSOCINV WHERE INV_NUMERO >= {numeros[0]}"
+    assert [ligne.split() for ligne in outil.lignes(BASE, marques)] == [[str(numeros[1]), "1"]]
+    # Le passage d'un jour fermé ne change plus.
+    hier = ("JOU", "A", {"DATE": JOUR, "SUIVANTE": DEMAIN, "PASSAGE": 1})
+    assert rcs(jouer(hier, ("PAS", "I", {"TRAIT": "PGTEMOIN", "NUMERO": 1}))) == ["00", "04"]
+
+
+@pytest.mark.regle("SOC-RG-05")
 def test_traitements_manquants_l_un_apres_l_autre(jouer):
     """Bornes comprises : premier jour, dernier jour. Un passage d'un autre jour ne compte pas."""
     noms = []
@@ -576,15 +627,16 @@ def test_envois(jouer):
 
 
 @pytest.mark.regle("SOC-RG-17")
-def test_un_envoi_recu_n_est_jamais_note_ecrit(jouer):
-    """TBSOCECR ne concerne que les envois du socle : même contrat, même numéro, autre émetteur."""
+@pytest.mark.parametrize("emetteur", ["SOC", "REF"])
+def test_un_envoi_recu_n_est_jamais_note_ecrit(jouer, emetteur):
+    """TBSOCECR ne concerne que les envois émis par la banque : même contrat, même numéro, autre émetteur."""
     envoi = {"CONTRAT": "DEMANDE", "NUMERO": 1, "DATE": JOUR, "PASSAGE": 1}
     rendus = jouer(
-        ("ENV", "A", {**envoi, "EMETTEUR": "SOC"}),
+        ("ENV", "A", {**envoi, "EMETTEUR": emetteur}),
         ("ENV", "E", envoi),
         *(
             ("ENV", fonction, {"CONTRAT": "DEMANDE", "EMETTEUR": e, "NUMERO": 1})
-            for e in ("SOC", "VIR")
+            for e in (emetteur, "VIR")
             for fonction in "LD"
         ),
     )
@@ -694,7 +746,7 @@ def test_socexe_execute_les_modules_et_rien_d_autre(pilote):
         == modules
     )
     assert outil.lignes(BASE, "SELECT GRANTEE FROM SYSCAT.TABAUTH WHERE TABSCHEMA = 'SOC' AND GRANTEE = 'SOCEXE'") == []
-    assert len(TABLES) == 17
+    assert len(TABLES) == 18
 
 
 # --- Deux traitements en même temps. Ces tests valident : la journée avance, ils restent les derniers.
@@ -722,6 +774,23 @@ def test_fermer_attend_l_operation_en_cours(pilote):
     un, deux = ensemble(
         pilote,
         [("JOU", "R"), ("CAL", "A", {**jour, "OUVRE": "O"}), ("PAU", "25"), ("CNX", "V")],
+        [("JOU", "V"), ("CAL", "L", jour)],
+    )
+    assert (rcs(un), rcs(deux)) == (["00"] * 3, ["00"] * 2)
+
+
+@pytest.mark.regle("SOC-RG-05", "SOC-RG-06")
+def test_fermer_attend_un_passage_rendu_a_refaire(pilote):
+    """Marquer un passage retient la date : la fermeture verra la marque."""
+    jour = {"DATE": "20270108"}
+    un, deux = ensemble(
+        pilote,
+        [
+            ("PAS", "I", {"TRAIT": "PGTEMOIN", "NUMERO": 1}),
+            ("CAL", "A", {**jour, "OUVRE": "O"}),
+            ("PAU", "25"),
+            ("CNX", "V"),
+        ],
         [("JOU", "V"), ("CAL", "L", jour)],
     )
     assert (rcs(un), rcs(deux)) == (["00"] * 3, ["00"] * 2)
@@ -796,9 +865,10 @@ def test_avant_la_premiere_ouverture(pilote):
         BASE,
         *(("JOU", f) for f in "LRV"),
         ("PAS", "D", {"TRAIT": "PGSOCACT", "VERSION": "0"}),
+        ("PAS", "I", {"TRAIT": "PGTEMOIN", "NUMERO": 1}),
         ("JOU", "O", {"DATE": "20261225", "PASSAGE": 1}),
     ).resultats()
-    assert (rcs(rendus), rendus[3]["DATE"]) == (["04", "04", "04", "00", "12"], "")
+    assert (rcs(rendus), rendus[3]["DATE"]) == (["04", "04", "04", "00", "04", "12"], "")
     assert (
         rcs(Session(pilote, BASE, ("JOU", "O", {"DATE": DEMAIN, "PASSAGE": 1}), ("JOU", "V")).resultats()) == ["00"] * 2
     )

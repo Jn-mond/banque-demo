@@ -10,13 +10,15 @@ from typing import NamedTuple
 
 import pytest
 
+import acces
 import base as outil
 
 BASE = "SOCTEST"
 FAIT = "fait"
 REF1, REF2, REF3 = (f"SOC20261222000000000{n}" for n in (1, 2, 3))
 # Table de trace -> une colonne à modifier.
-TRACES = {"PAS": "PAS_TRAIT = 'X'", "FIN": "FIN_LUS = 9", "ACT": "ACT_CLE = 'Z'", "DET": "DET_VALEUR = 'Z'",
+TRACES = {"PAS": "PAS_TRAIT = 'X'", "FIN": "FIN_LUS = 9", "INV": "INV_PASSAGE = 1",
+          "ACT": "ACT_CLE = 'Z'", "DET": "DET_VALEUR = 'Z'",
           "DEC": "DEC_CLE = 'Z'", "REJ": "REJ_MOTIF = '99'", "JOU": "JOU_HEURE = CURRENT TIMESTAMP",
           "ENV": "ENV_DATE = '2027-01-01'", "ECR": "ECR_PASSAGE = 2"}
 TABLES = {*TRACES, "VER", "CAL", "COU", "PAR", "LIS", "VAL", "ATT", "CPT"}
@@ -69,12 +71,16 @@ def fin(numero: int, code: int) -> str:
     return f"INSERT INTO TBSOCFIN VALUES ({numero},CURRENT TIMESTAMP,{code},1,1)"
 
 
+def inv(numero: int, passage: int) -> str:
+    return f"INSERT INTO TBSOCINV VALUES ({numero},{passage})"
+
+
 def env(numero: int, emetteur: str = "VIR", empreinte: str = "'E'") -> str:
     return f"INSERT INTO TBSOCENV VALUES ('DEMANDE','{emetteur}',{numero},'2026-12-23',{empreinte},1)"
 
 
 # Base installée, avant la première ouverture : passages, calendrier et action validée.
-NEUVE = [pas("NEXT VALUE FOR SQSOCPAS"), pas("NEXT VALUE FOR SQSOCPAS"), fin(1, 0),
+NEUVE = [*[pas("NEXT VALUE FOR SQSOCPAS")] * 3, fin(1, 0), fin(3, 4),
          *(cal(f"2026-12-{jour}", ouvre) for jour, ouvre in
            ((21, "O"), (22, "O"), (23, "O"), (24, "O"), (25, "N"), (26, "N"), (27, "N"), (28, "O"), (29, "O"))),
          act(REF1, "AGT001", "A1"), dec(REF1, "AGT001", "AGT002", "V1"), act(REF2, "AGT001", "A2"),
@@ -83,6 +89,8 @@ NEUVE = [pas("NEXT VALUE FOR SQSOCPAS"), pas("NEXT VALUE FOR SQSOCPAS"), fin(1, 
          "INSERT INTO TBSOCPAR VALUES ('ESSAI-DELAI','N','1','999')",
          env(1), "INSERT INTO TBSOCECR VALUES ('JOURNEE',1,1)",
          "INSERT INTO TBSOCCPT VALUES ('SOC','2026-12-22',3)"]
+# Un passage à refaire : la table est venue après la version 0.1.0.
+REFAIRE = [inv(3, 2)]
 # Puis la banque ouvre le 22, ferme le 22 et ouvre le 23.
 OUVERTE = [val("2026-12-01"), val("2026-12-23"), val("2026-12-28"), att("2026-12-01"), att("2026-12-28", "PGFUTUR"),
            att("2026-12-01", "PGFINI"), "UPDATE TBSOCATT SET ATT_FIN = '2026-12-22' WHERE ATT_TRAIT = 'PGFINI'",
@@ -194,6 +202,13 @@ CAS_OUVERTE = [
     Cas("envoi numero zero", "SOC-RG-17", "23513", (env(0),)),
     Cas("envoi recu sans empreinte", "SOC-RG-17", "23513", (env(2, empreinte="NULL"),)),
     Cas("envoi emis sans empreinte", "SOC-RG-17", FAIT, (env(1, "SOC", "NULL"),)),
+    Cas("envoi de REF sans empreinte", "SOC-RG-17", FAIT, (env(1, "REF", "NULL"),)),
+    Cas("passage a refaire", "SOC-RG-05", FAIT, (inv(1, 2),)),
+    Cas("a refaire deux fois", "SOC-RG-05", "23505", (inv(3, 1),)),
+    Cas("a refaire sans fin", "SOC-RG-05", "23503", (inv(2, 1),)),
+    Cas("a refaire, passage inconnu", "SOC-RG-05", "23503", (inv(999, 2),)),
+    Cas("a refaire par un passage inconnu", "SOC-RG-05", "23503", (inv(1, 999),)),
+    Cas("a refaire par lui meme", "SOC-RG-05", "23513", (inv(1, 1),)),
     Cas("fin d un passage", "SOC-RG-19", FAIT, (fin(2, 12),)),
     Cas("code retour inconnu", "SOC-RG-19", "23513", (fin(2, 8),)),
     Cas("deux fins", "SOC-RG-19", "23505", (fin(1, 0),)),
@@ -283,7 +298,7 @@ def base():
 
 @pytest.fixture(scope="session")
 def reponses(base) -> dict[str, str]:
-    outil.executer(base, ordres("SET CURRENT SCHEMA = 'SOC'", *NEUVE, "COMMIT"))
+    outil.executer(base, ordres("SET CURRENT SCHEMA = 'SOC'", *NEUVE, *REFAIRE, "COMMIT"))
     obtenues = tenter(CAS_NEUVE)
     outil.executer(base, ordres("SET CURRENT SCHEMA = 'SOC'", *OUVERTE, "COMMIT"))
     # Pour l'essai seulement : prendre l'identité de SOCEXE, et lui permettre d'envoyer du SQL libre.
@@ -359,3 +374,66 @@ def test_definition_de_cal_jours_mini(base):
     assert outil.lignes(base, "SELECT RTRIM(PAR_CODE) CONCAT ' ' CONCAT PAR_TYPE CONCAT ' ' CONCAT PAR_MINI CONCAT ' '"
                               " CONCAT PAR_MAXI FROM SOC.TBSOCPAR WHERE PAR_CODE = 'CAL-JOURS-MINI'"
                         ) == ["CAL-JOURS-MINI N 366 3650"]
+
+
+MODULE_REF = """\
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. DAREFXXX.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+           EXEC SQL INCLUDE SQLCA END-EXEC.
+           EXEC SQL BEGIN DECLARE SECTION END-EXEC.
+       01  H-XXX-A              PIC S9(9) COMP-5.
+           EXEC SQL END DECLARE SECTION END-EXEC.
+       PROCEDURE DIVISION.
+           EXEC SQL
+              SELECT COUNT(*) INTO :H-XXX-A FROM TBREFXXX
+           END-EXEC
+           GOBACK.
+"""
+
+
+@pytest.mark.technique("Une base 0.1.0 déjà remplie reçoit les nouveaux scripts, sans rien perdre")
+def test_mise_a_jour_d_une_base_0_1_0(base, tmp_path):
+    ancienne, neuve, modules = (tmp_path / nom for nom in ("ancienne", "neuve", "modules"))
+    for dossier in (ancienne, neuve, modules):
+        dossier.mkdir()
+    tous = outil.scripts()
+    for numero, chemin in tous:
+        for dossier in (ancienne, neuve) if numero <= 4 else (neuve,):
+            (dossier / chemin.name).write_bytes(chemin.read_bytes())
+    maj = "SOCMAJ"
+    outil.creer(maj)
+    try:
+        outil.db2(f"ACTIVATE DATABASE {maj};\n")
+        assert len(outil.installer(maj, ancienne)) == 4
+        outil.executer(maj, ordres("SET CURRENT SCHEMA = 'SOC'", *NEUVE, *OUVERTE, env(1, "SOC", "NULL"), "COMMIT"))
+        with pytest.raises(outil.ErreurBase, match="23513"):
+            outil.executer(maj, ordres("SET CURRENT SCHEMA = 'SOC'", env(1, "REF", "NULL")))
+
+        def contenu() -> str:
+            anciennes = sorted(TABLES - {"INV", "VER"})
+            return outil.executer(maj, "".join(f"SELECT * FROM SOC.TBSOC{t} ORDER BY 1, 2;\n" for t in anciennes))
+
+        avant = contenu()
+        assert outil.installer(maj) == [chemin.name for _, chemin in tous[4:]] != []
+        assert contenu() == avant and avant.count(REF1) > 4
+        assert outil.installer(maj) == []
+        outil.executer(maj, ordres("SET CURRENT SCHEMA = 'SOC'", env(1, "REF", "NULL"), *REFAIRE))
+
+        # Un autre périmètre : son nom passe avant SOC dans l'alphabet, mais son numéro est le dernier.
+        suivant = f"REF{len(tous) + 1:03}-essai.sql"
+        (neuve / suivant).write_text("CREATE TABLE REF.TBREFXXX (XXX_A INTEGER);\n", encoding="ascii")
+        assert (outil.installer(maj, neuve), outil.installer(maj, neuve)) == ([suivant], [])
+        assert outil.deja_appliques(maj) == [*(chemin.name for _, chemin in tous), suivant]
+
+        # Son module est lié à son schéma, et SOCEXE peut l'exécuter.
+        (modules / "DAREFXXX.sqb").write_text(MODULE_REF, encoding="ascii")
+        assert acces.precompiler(maj, tmp_path, modules) == ["DAREFXXX"]
+        assert outil.lignes(maj, "SELECT RTRIM(P.PKGSCHEMA) CONCAT ' ' CONCAT RTRIM(P.DEFAULT_SCHEMA) CONCAT ' '"
+                                 " CONCAT RTRIM(A.GRANTEE) CONCAT ' ' CONCAT A.EXECUTEAUTH FROM SYSCAT.PACKAGES P"
+                                 " JOIN SYSCAT.PACKAGEAUTH A ON A.PKGSCHEMA = P.PKGSCHEMA AND A.PKGNAME = P.PKGNAME"
+                                 " WHERE P.PKGNAME = 'DAREFXXX' AND A.GRANTEE = 'SOCEXE'") == ["REF REF SOCEXE Y"]
+    finally:
+        code, sortie = outil.db2(f"DEACTIVATE DATABASE {maj};\nDROP DATABASE {maj};\n", "-s")
+        assert code == 0, sortie

@@ -139,6 +139,12 @@ def test_traitement_attendu_qui_manque(chaine):
     chaine.passage(12)
     assert en_cause() == [("PGVIRIMP", "CODE 12")]
     chaine.passage(4)
+    chaine.sql(
+        "INSERT INTO TBSOCINV (INV_NUMERO, INV_PASSAGE) SELECT MAX(PAS_NUMERO), MIN(PAS_NUMERO)"
+        " FROM TBSOCPAS WHERE PAS_TRAIT = 'PGVIRIMP'"
+    )
+    assert en_cause() == [("PGVIRIMP", "A REFAIRE")]
+    chaine.passage(0)
 
 
 @pytest.mark.regle("SOC-RG-17")

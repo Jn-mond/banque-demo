@@ -4,6 +4,18 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation
 
 ## [Non publié]
 
+Une base 0.1.0 se met à jour avec `python tools/base.py installer NOM`, puis les modules sont à précompiler de nouveau.
+
+### Ajouté
+
+- Un passage réussi dont le résultat est devenu faux est à refaire : la journée ne ferme pas avant (SOC-RG-05, spécification du socle 1.2). Table `TBSOCINV`.
+- Le référentiel (`REF`) peut émettre des fichiers, comme le socle.
+
+### Modifié
+
+- La base passe en version 5. Les programmes de la 0.1.0 refusent cette base, et ceux-ci refusent une base plus ancienne.
+- Les outils acceptent plusieurs périmètres : noms, traçabilité, JCL, scripts de la base et modules d'accès.
+
 ## [0.1.0] - 2026-12-24
 
 Premier lot du socle. Première version : aucune donnée à reprendre. La base s'installe avec `tools/base.py`.
