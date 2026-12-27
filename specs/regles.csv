@@ -21,3 +21,34 @@ SOC-RG-19;Tout traitement laisse une trace;1;en_cours
 SOC-RG-20;Une trace ne s'efface pas;1;en_cours
 SOC-RG-21;Montants exacts;1;en_cours
 SOC-RG-22;Un seul arrondi par défaut;1;en_cours
+REF-RG-01;Un numéro stable, sans signification;1;a_faire
+REF-RG-02;Identité complète d'une personne physique;1;en_cours
+REF-RG-03;Identité complète d'une société;1;en_cours
+REF-RG-04;Majorité;1;en_cours
+REF-RG-05;Un justificatif valable;1;en_cours
+REF-RG-06;Rien sans identité vérifiée;1;a_faire
+REF-RG-07;Qui engage et qui contrôle une société;1;a_faire
+REF-RG-08;Une personne n'est enregistrée qu'une fois;1;en_cours
+REF-RG-09;Type de client;1;en_cours
+REF-RG-10;Nom et adresse, jamais coupés;1;en_cours
+REF-RG-11;Une modification garde l'ancienne valeur;1;a_faire
+REF-RG-12;L'IBAN est calculé et ne sert qu'une fois;1;a_faire
+REF-RG-13;Ouverture;1;a_faire
+REF-RG-14;Compte joint;1;a_faire
+REF-RG-15;Le compte joint devient indivis si un titulaire le dénonce;1;a_faire
+REF-RG-16;États d'un compte;1;a_faire
+REF-RG-17;Donner un mandat;1;a_faire
+REF-RG-18;Fin d'un mandat;1;a_faire
+REF-RG-19;Un blocage a une cause;1;a_faire
+REF-RG-20;Bloquer vite, débloquer à deux;1;a_faire
+REF-RG-21;Décès d'une personne;1;a_faire
+REF-RG-22;Clôture demandée par le client;1;a_faire
+REF-RG-23;Clôture décidée par la banque;1;a_faire
+REF-RG-24;Conditions pour clore;1;a_faire
+REF-RG-25;Un compte clos l'est pour toujours;1;a_faire
+REF-RG-26;Une seule réponse sur l'usage d'un compte;1;a_faire
+REF-RG-27;Renoncer à la vérification du bénéficiaire;1;a_faire
+REF-RG-28;Les noms qui désignent le titulaire;1;a_faire
+REF-RG-29;Ce qui devra être déclaré à FICOBA;1;a_faire
+REF-RG-30;Deux personnes, sauf pour protéger;1;a_faire
+REF-RG-31;Une demande, une référence, une trace;1;a_faire

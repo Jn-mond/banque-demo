@@ -1,0 +1,110 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. SPREFJUS.
+      *----------------------------------------------------------------*
+      * REFERENTIEL - UN JUSTIFICATIF EST-IL VALABLE A UNE DATE ?
+      * REGLES  : REF-RG-05, REF-RG-10 POUR LE NUMERO ET LE PAYS
+      * SOURCES : S1 ET S2 DE LA SPECIFICATION
+      *
+      * PIECE D'IDENTITE : VALABLE JUSQU'A SA DATE, INCLUSE.
+      * EXTRAIT DE REGISTRE : MOINS DE TROIS MOIS, PAS A VENIR.
+      *----------------------------------------------------------------*
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01  W-MAXI-NUMERO            PIC 9(3) VALUE 35.
+       LOCAL-STORAGE SECTION.
+       COPY CPSOCDAT.
+       COPY CPREFDEL.
+       COPY CPREFIDE.
+       LINKAGE SECTION.
+       COPY CPREFJUS.
+       PROCEDURE DIVISION USING RJUS-PARMS.
+       0000-PRINCIPAL.
+           SET RJUS-OK TO TRUE
+           MOVE RJUS-VERIFICATION TO SDAT-DATE
+           CALL 'SPSOCDAT' USING SDAT-PARMS
+           IF NOT SDAT-OK
+              OR (NOT RJUS-PHYSIQUE AND NOT RJUS-SOCIETE)
+              SET RJUS-APPEL-KO TO TRUE
+           END-IF
+           IF RJUS-OK
+              PERFORM 1000-CONTROLER-LE-TYPE
+           END-IF
+           IF RJUS-OK
+              PERFORM 2000-CONTROLER-LE-NUMERO
+           END-IF
+           IF RJUS-OK
+              PERFORM 3000-CONTROLER-LE-PAYS
+           END-IF
+           IF RJUS-OK
+              PERFORM 4000-CONTROLER-LA-DATE
+           END-IF
+           GOBACK.
+
+       1000-CONTROLER-LE-TYPE.
+           EVALUATE TRUE
+              WHEN RJUS-TYPE = SPACES
+              WHEN RJUS-NUMERO = SPACES
+              WHEN RJUS-PAYS = SPACES
+              WHEN RJUS-DATE = SPACES
+                 SET RJUS-INCOMPLET TO TRUE
+              WHEN RJUS-PHYSIQUE AND RJUS-PIECE-IDENTITE
+              WHEN RJUS-SOCIETE AND RJUS-EXTRAIT
+                 CONTINUE
+              WHEN OTHER
+                 SET RJUS-TYPE-KO TO TRUE
+           END-EVALUATE.
+
+       2000-CONTROLER-LE-NUMERO.
+           MOVE SPACES TO RIDE-ENTREE
+           SET RIDE-UN-TEXTE TO TRUE
+           MOVE RJUS-NUMERO TO RIDE-TEXTE
+           MOVE W-MAXI-NUMERO TO RIDE-MAXI
+           PERFORM 9000-DEMANDER-A-SPREFIDE.
+
+       3000-CONTROLER-LE-PAYS.
+           MOVE SPACES TO RIDE-ENTREE
+           SET RIDE-UN-PAYS TO TRUE
+           MOVE RJUS-PAYS TO RIDE-PAYS
+           PERFORM 9000-DEMANDER-A-SPREFIDE.
+
+       4000-CONTROLER-LA-DATE.
+           MOVE RJUS-DATE (1:8) TO SDAT-DATE
+           CALL 'SPSOCDAT' USING SDAT-PARMS
+           EVALUATE TRUE
+              WHEN NOT SDAT-OK
+              WHEN RJUS-DATE (9:) NOT = SPACES
+                 SET RJUS-DATE-KO TO TRUE
+              WHEN RJUS-SOCIETE
+                 PERFORM 4100-CONTROLER-L-EXTRAIT
+              WHEN SDAT-DATE < RJUS-VERIFICATION
+                 SET RJUS-PERIME TO TRUE
+              WHEN OTHER
+                 CONTINUE
+           END-EVALUATE.
+
+       4100-CONTROLER-L-EXTRAIT.
+           SET RDEL-FIN-EXTRAIT TO TRUE
+           MOVE SDAT-DATE TO RDEL-DATE
+           CALL 'SPREFDEL' USING RDEL-PARMS
+           EVALUATE TRUE
+              WHEN SDAT-DATE > RJUS-VERIFICATION
+                 SET RJUS-A-VENIR TO TRUE
+              WHEN NOT RDEL-OK
+                 SET RJUS-APPEL-KO TO TRUE
+              WHEN RJUS-VERIFICATION NOT < RDEL-RESULTAT
+                 SET RJUS-TROP-VIEUX TO TRUE
+              WHEN OTHER
+                 CONTINUE
+           END-EVALUATE.
+
+      *    SES AUTRES MOTIFS SONT RENDUS TELS QUELS.
+       9000-DEMANDER-A-SPREFIDE.
+           CALL 'SPREFIDE' USING RIDE-PARMS
+           EVALUATE TRUE
+              WHEN RIDE-TEXTE-VIDE
+                 SET RJUS-INCOMPLET TO TRUE
+              WHEN RIDE-APPEL-KO
+                 SET RJUS-APPEL-KO TO TRUE
+              WHEN OTHER
+                 MOVE RIDE-RC TO RJUS-RC
+           END-EVALUATE.
