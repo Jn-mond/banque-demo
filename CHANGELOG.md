@@ -11,6 +11,7 @@ Une base 0.1.0 se met à jour avec `python tools/base.py installer NOM`, puis le
 - Un passage réussi dont le résultat est devenu faux est à refaire : la journée ne ferme pas avant (SOC-RG-05, spécification du socle 1.2). Table `TBSOCINV`.
 - Le référentiel (`REF`) peut émettre des fichiers, comme le socle.
 - Règles des personnes du référentiel, pas encore appelées par un traitement : identité, SIREN, majorité, justificatif, comparaison de deux identités, type de client, longueurs et caractères (REF-RG-02 à 05 et 08 à 10).
+- Règles des comptes et des demandes, pas encore appelées par un traitement : calcul d'un IBAN, ouverture, mandats, états et clôture, délais, rubriques d'une demande, contrôle des deux personnes (REF-RG-06, 07, 12 à 18, 20, 22 à 25, 30 et 31, et les délais de 29).
 
 ### Modifié
 

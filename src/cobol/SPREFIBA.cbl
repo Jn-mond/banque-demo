@@ -1,0 +1,79 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. SPREFIBA.
+      *----------------------------------------------------------------*
+      * REFERENTIEL - CALCUL D'UN IBAN ET DE SES DEUX CLES
+      * REGLE   : REF-RG-12
+      * SOURCES : ISO 13616 ET REGISTRE SWIFT POUR LA STRUCTURE ET POUR
+      *           LA CLE DE L'IBAN ; S10 DE LA SPECIFICATION : CLE RIB
+      *
+      * CLE RIB : 97 MOINS LE RESTE DE BANQUE, GUICHET, COMPTE ET 00.
+      * CLE IBAN : 98 MOINS LE RESTE DU RIB ENTIER SUIVI DE 152700, OU F
+      * VAUT 15 ET R VAUT 27. LE RIB ENTIER EST UN MULTIPLE DE 97 : LA
+      * CLE D'UN IBAN FRANCAIS VAUT DONC TOUJOURS 76.
+      * LA DIVISION SE FAIT PAR MORCEAUX DE 15 CHIFFRES AU PLUS : LE
+      * RESTE D'UN MORCEAU SE PLACE DEVANT LE SUIVANT.
+      *----------------------------------------------------------------*
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01  W-FRANCE                 PIC X(2) VALUE 'FR'.
+       01  W-FRANCE-EN-CHIFFRES     PIC 9(6) VALUE 152700.
+       01  W-DIVISEUR               PIC 9(2) VALUE 97.
+       LOCAL-STORAGE SECTION.
+       01  L-DEBUT.
+           05 L-BANQUE              PIC 9(5).
+           05 L-GUICHET             PIC 9(5).
+       01  L-DEBUT-N REDEFINES L-DEBUT
+                                    PIC 9(10).
+       01  L-SUITE.
+           05 L-RESTE-DU-DEBUT      PIC 9(2).
+           05 L-COMPTE              PIC 9(11).
+           05 L-CLE-RIB             PIC 9(2).
+       01  L-SUITE-N REDEFINES L-SUITE
+                                    PIC 9(15).
+       01  L-FIN.
+           05 L-RESTE-DU-RIB        PIC 9(2).
+           05 L-PAYS                PIC 9(6).
+       01  L-FIN-N REDEFINES L-FIN  PIC 9(8).
+       01  L-QUOTIENT               PIC 9(15).
+       01  L-RESTE                  PIC 9(2).
+       LINKAGE SECTION.
+       COPY CPREFIBA.
+       PROCEDURE DIVISION USING RIBA-PARMS.
+       0000-PRINCIPAL.
+           MOVE SPACES TO RIBA-IBAN
+           EVALUATE TRUE
+              WHEN RIBA-CODE-BANQUE IS NOT NUMERIC
+              WHEN RIBA-CODE-GUICHET IS NOT NUMERIC
+              WHEN RIBA-ORDRE IS NOT NUMERIC
+              WHEN RIBA-ORDRE = 0
+                 SET RIBA-APPEL-KO TO TRUE
+              WHEN OTHER
+                 SET RIBA-OK TO TRUE
+                 PERFORM 1000-CALCULER-CLE-RIB
+                 PERFORM 2000-CALCULER-CLE-IBAN
+           END-EVALUATE
+           GOBACK.
+
+       1000-CALCULER-CLE-RIB.
+           MOVE RIBA-CODE-BANQUE TO L-BANQUE
+           MOVE RIBA-CODE-GUICHET TO L-GUICHET
+           DIVIDE L-DEBUT-N BY W-DIVISEUR
+              GIVING L-QUOTIENT REMAINDER L-RESTE-DU-DEBUT
+           MOVE RIBA-ORDRE TO L-COMPTE
+           MOVE 0 TO L-CLE-RIB
+           DIVIDE L-SUITE-N BY W-DIVISEUR
+              GIVING L-QUOTIENT REMAINDER L-RESTE
+           SUBTRACT L-RESTE FROM W-DIVISEUR GIVING L-CLE-RIB.
+
+       2000-CALCULER-CLE-IBAN.
+           DIVIDE L-SUITE-N BY W-DIVISEUR
+              GIVING L-QUOTIENT REMAINDER L-RESTE-DU-RIB
+           MOVE W-FRANCE-EN-CHIFFRES TO L-PAYS
+           DIVIDE L-FIN-N BY W-DIVISEUR
+              GIVING L-QUOTIENT REMAINDER L-RESTE
+           MOVE W-FRANCE TO RIBA-PAYS
+           SUBTRACT L-RESTE FROM 98 GIVING RIBA-CLE-IBAN
+           MOVE RIBA-CODE-BANQUE TO RIBA-BANQUE
+           MOVE RIBA-CODE-GUICHET TO RIBA-GUICHET
+           MOVE RIBA-ORDRE TO RIBA-COMPTE
+           MOVE L-CLE-RIB TO RIBA-CLE-RIB.

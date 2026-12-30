@@ -1,0 +1,223 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. SPREFOUV.
+      *----------------------------------------------------------------*
+      * REFERENTIEL - OUVERTURE, REPRESENTANTS ET BENEFICIAIRES
+      * REGLES  : REF-RG-06 RIEN SANS IDENTITE VERIFIEE
+      *           REF-RG-07 QUI ENGAGE ET QUI CONTROLE UNE SOCIETE
+      *           REF-RG-13 OUVERTURE
+      *           REF-RG-14 COMPTE JOINT
+      * SOURCES : S1, S2, S5 ET S6 DE LA SPECIFICATION ; NOMBRE MAXIMAL,
+      *           USAGE PRIVE ET SOCIETES : DECISIONS DU PROJET
+      *
+      * LE PREMIER ECART EST RENDU. LES TITULAIRES SONT VUS DANS L'ORDRE
+      * DE LA DEMANDE. LE NOMBRE EST CONTROLE AVANT DE LIRE LA TABLE :
+      * AU-DELA DE DIX, ELLE N'EST JAMAIS LUE.
+      *----------------------------------------------------------------*
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01  W-MAXI-PIECE             PIC 9(3) VALUE 35.
+      *    PLUS DE 25 % : LE PREMIER TAUX ADMIS EST 25,01
+       01  W-TAUX-MINI              PIC X(5) VALUE '25.01'.
+       01  W-TAUX-MAXI              PIC X(6) VALUE '100.00'.
+       LOCAL-STORAGE SECTION.
+       01  L-RANG                   PIC S9(4) COMP.
+       01  L-AUTRE                  PIC S9(4) COMP.
+       COPY CPSOCDAT.
+       COPY CPSOCTYP.
+       COPY CPREFIDE.
+       COPY CPREFQUA.
+       LINKAGE SECTION.
+       COPY CPREFOUV.
+       PROCEDURE DIVISION USING ROUV-PARMS.
+       0000-PRINCIPAL.
+           SET ROUV-OK TO TRUE
+           MOVE ROUV-DATE TO SDAT-DATE
+           CALL 'SPSOCDAT' USING SDAT-PARMS
+           EVALUATE TRUE
+              WHEN NOT SDAT-OK
+                 SET ROUV-APPEL-KO TO TRUE
+              WHEN ROUV-OUVRIR
+                 PERFORM 1000-CONTROLER-OUVERTURE
+              WHEN ROUV-UN-REPRESENTANT
+                 PERFORM 2000-CONTROLER-REPRESENTANT
+              WHEN ROUV-UN-BENEFICIAIRE
+                 PERFORM 3000-CONTROLER-BENEFICIAIRE
+              WHEN OTHER
+                 SET ROUV-APPEL-KO TO TRUE
+           END-EVALUATE
+           GOBACK.
+
+       1000-CONTROLER-OUVERTURE.
+           EVALUATE TRUE
+              WHEN ROUV-MAXI IS NOT NUMERIC
+              WHEN NOT ROUV-MAXI-ADMIS
+              WHEN ROUV-NOMBRE IS NOT NUMERIC
+                 SET ROUV-APPEL-KO TO TRUE
+              WHEN NOT ROUV-INDIVIDUEL AND NOT ROUV-JOINT
+                 SET ROUV-FORME-KO TO TRUE
+              WHEN OTHER
+                 PERFORM 1100-CONTROLER-LA-CONVENTION
+           END-EVALUATE
+           IF ROUV-OK
+              PERFORM 1200-CONTROLER-LE-NOMBRE
+           END-IF
+           IF ROUV-OK
+              PERFORM 1300-CONTROLER-UN-TITULAIRE
+                 VARYING L-RANG FROM 1 BY 1
+                 UNTIL L-RANG > ROUV-NOMBRE OR NOT ROUV-OK
+           END-IF.
+
+       1100-CONTROLER-LA-CONVENTION.
+           MOVE ROUV-CONVENTION (1:8) TO SDAT-DATE
+           CALL 'SPSOCDAT' USING SDAT-PARMS
+           EVALUATE TRUE
+              WHEN NOT SDAT-OK
+              WHEN ROUV-CONVENTION (9:) NOT = SPACES
+                 SET ROUV-CONVENTION-KO TO TRUE
+              WHEN SDAT-DATE > ROUV-DATE
+                 SET ROUV-CONVENTION-A-VENIR TO TRUE
+              WHEN OTHER
+                 CONTINUE
+           END-EVALUATE.
+
+       1200-CONTROLER-LE-NOMBRE.
+           EVALUATE TRUE
+              WHEN ROUV-INDIVIDUEL AND ROUV-NOMBRE NOT = 1
+              WHEN ROUV-JOINT AND ROUV-NOMBRE < 2
+                 SET ROUV-NOMBRE-KO TO TRUE
+              WHEN ROUV-JOINT AND ROUV-NOMBRE > ROUV-MAXI
+                 SET ROUV-TROP-DE-TITULAIRES TO TRUE
+              WHEN OTHER
+                 CONTINUE
+           END-EVALUATE.
+
+       1300-CONTROLER-UN-TITULAIRE.
+           IF ROUV-NUMERO (L-RANG) = SPACES
+              SET ROUV-APPEL-KO TO TRUE
+           END-IF
+           PERFORM VARYING L-AUTRE FROM 1 BY 1
+              UNTIL L-AUTRE NOT < L-RANG OR NOT ROUV-OK
+              IF ROUV-NUMERO (L-AUTRE) = ROUV-NUMERO (L-RANG)
+                 SET ROUV-DEUX-FOIS-LA-MEME TO TRUE
+              END-IF
+           END-PERFORM
+           IF ROUV-OK
+              SET RQUA-AGIR TO TRUE
+              MOVE ROUV-QUALITE (L-RANG) TO RQUA-PERSONNE
+              PERFORM 9000-DEMANDER-LA-QUALITE
+           END-IF
+           IF ROUV-OK
+              EVALUATE TRUE
+                 WHEN NOT ROUV-TYPE-ADMIS (L-RANG)
+                    SET ROUV-APPEL-KO TO TRUE
+                 WHEN RQUA-SOCIETE
+                    PERFORM 1310-CONTROLER-UNE-SOCIETE
+                 WHEN ROUV-JOINT AND NOT ROUV-CONSOMMATEUR (L-RANG)
+                    SET ROUV-PAS-CONSOMMATEUR TO TRUE
+                 WHEN OTHER
+                    CONTINUE
+              END-EVALUATE
+           END-IF.
+
+      *    UNE SOCIETE N'EST JAMAIS CONSOMMATEUR : SPREFTYP L'A REFUSE.
+       1310-CONTROLER-UNE-SOCIETE.
+           EVALUATE TRUE
+              WHEN ROUV-CONSOMMATEUR (L-RANG)
+              WHEN ROUV-REPRESENTANTS (L-RANG) IS NOT NUMERIC
+              WHEN ROUV-BENEFICIAIRES (L-RANG) IS NOT NUMERIC
+                 SET ROUV-APPEL-KO TO TRUE
+              WHEN ROUV-JOINT
+                 SET ROUV-SOCIETE-NON-SEULE TO TRUE
+              WHEN ROUV-REPRESENTANTS (L-RANG) = 0
+                 SET ROUV-SANS-REPRESENTANT TO TRUE
+              WHEN ROUV-BENEFICIAIRES (L-RANG) = 0
+                 SET ROUV-SANS-BENEFICIAIRE TO TRUE
+              WHEN OTHER
+                 CONTINUE
+           END-EVALUATE.
+
+       2000-CONTROLER-REPRESENTANT.
+           SET RQUA-AGIR TO TRUE
+           MOVE ROUV-PERSONNE TO RQUA-PERSONNE
+           PERFORM 9000-DEMANDER-LA-QUALITE
+           IF ROUV-OK AND RQUA-SOCIETE
+              SET ROUV-PAS-PHYSIQUE TO TRUE
+           END-IF
+           IF ROUV-OK
+              PERFORM 2100-CONTROLER-LA-PIECE
+           END-IF.
+
+      *    LES AUTRES MOTIFS DE SPREFIDE SONT RENDUS TELS QUELS.
+       2100-CONTROLER-LA-PIECE.
+           MOVE SPACES TO RIDE-ENTREE
+           SET RIDE-UN-TEXTE TO TRUE
+           MOVE ROUV-PIECE TO RIDE-TEXTE
+           MOVE W-MAXI-PIECE TO RIDE-MAXI
+           CALL 'SPREFIDE' USING RIDE-PARMS
+           IF RIDE-TEXTE-VIDE
+              SET ROUV-POUVOIR-SANS-PIECE TO TRUE
+           ELSE
+              MOVE RIDE-RC TO ROUV-RC
+           END-IF.
+
+      *    LA MAJORITE ET LA VERIFICATION NE SONT PAS DEMANDEES A UN
+      *    BENEFICIAIRE : IL EST DECLARE, IL N'AGIT PAS.
+       3000-CONTROLER-BENEFICIAIRE.
+           IF ROUV-AUTRES IS NOT NUMERIC
+              OR (NOT ROUV-REPRESENTANT AND NOT ROUV-PAS-REPRESENTANT)
+              SET ROUV-APPEL-KO TO TRUE
+           ELSE
+              SET RQUA-EXISTER TO TRUE
+              MOVE ROUV-PERSONNE TO RQUA-PERSONNE
+              PERFORM 9000-DEMANDER-LA-QUALITE
+           END-IF
+           IF ROUV-OK
+              EVALUATE TRUE
+                 WHEN RQUA-SOCIETE
+                    SET ROUV-PAS-PHYSIQUE TO TRUE
+                 WHEN ROUV-CAPITAL
+                 WHEN ROUV-VOTES
+                    PERFORM 3100-CONTROLER-LE-TAUX
+                 WHEN NOT ROUV-AUTRE-CONTROLE AND NOT ROUV-A-DEFAUT
+                    SET ROUV-TITRE-KO TO TRUE
+                 WHEN ROUV-TAUX NOT = SPACES
+                    SET ROUV-TAUX-KO TO TRUE
+                 WHEN ROUV-AUTRE-CONTROLE
+                    CONTINUE
+                 WHEN ROUV-PAS-REPRESENTANT
+                    SET ROUV-DEFAUT-KO TO TRUE
+                 WHEN ROUV-AUTRES > 0
+                    SET ROUV-DEFAUT-INUTILE TO TRUE
+                 WHEN OTHER
+                    CONTINUE
+              END-EVALUATE
+           END-IF.
+
+       3100-CONTROLER-LE-TAUX.
+           MOVE SPACES TO STYP-ENTREE
+           SET STYP-MONTANT TO TRUE
+           MOVE W-TAUX-MINI TO STYP-MINI
+           MOVE W-TAUX-MAXI TO STYP-MAXI
+           MOVE ROUV-TAUX (1:50) TO STYP-VALEUR
+           CALL 'SPSOCTYP' USING STYP-PARMS
+           EVALUATE TRUE
+              WHEN ROUV-TAUX (51:) NOT = SPACES
+              WHEN ROUV-TAUX (1:1) = '-'
+                 SET ROUV-TAUX-KO TO TRUE
+              WHEN STYP-OK
+                 CONTINUE
+              WHEN STYP-TROP-PETIT
+                 SET ROUV-TAUX-TROP-BAS TO TRUE
+              WHEN OTHER
+                 SET ROUV-TAUX-KO TO TRUE
+           END-EVALUATE.
+
+      *    SES MOTIFS SONT RENDUS TELS QUELS, SAUF L'APPEL IMPOSSIBLE.
+       9000-DEMANDER-LA-QUALITE.
+           MOVE ROUV-DATE TO RQUA-DATE
+           CALL 'SPREFQUA' USING RQUA-PARMS
+           IF RQUA-APPEL-KO
+              SET ROUV-APPEL-KO TO TRUE
+           ELSE
+              MOVE RQUA-RC TO ROUV-RC
+           END-IF.
