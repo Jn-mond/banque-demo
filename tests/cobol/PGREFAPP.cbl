@@ -3,8 +3,8 @@
       *----------------------------------------------------------------*
       * REFERENTIEL - PILOTE DE TEST DES REGLES
       * LIT SUR L'ENTREE STANDARD, 200 POSITIONS AU PLUS :
-      *   Dppppnnhh...  RANGE NN OCTETS, ECRITS EN HEXADECIMAL, A LA
-      *                 POSITION PPPP DE LA ZONE D'ENTREE
+      *   Dpppppnnhh... RANGE NN OCTETS, ECRITS EN HEXADECIMAL, A LA
+      *                 POSITION PPPPP DE LA ZONE D'ENTREE
       *   Ammm          APPELLE SPREFMMM, AFFICHE SA REPONSE, VIDE LA
       *                 ZONE D'ENTREE
       *   FIN           S'ARRETE
@@ -21,16 +21,16 @@
            05 W-SUITE               PIC X(199).
        01  W-RANGEMENT REDEFINES W-LIGNE.
            05 FILLER                PIC X(1).
-           05 W-POSITION            PIC 9(4).
+           05 W-POSITION            PIC 9(5).
            05 W-NOMBRE              PIC 9(2).
            05 W-HEXA                PIC X(2) OCCURS 90 TIMES
                                     INDEXED BY IX-HEXA.
-           05 FILLER                PIC X(13).
+           05 FILLER                PIC X(12).
        01  W-APPEL REDEFINES W-LIGNE.
            05 FILLER                PIC X(1).
            05 W-MODULE              PIC X(3).
            05 FILLER                PIC X(196).
-       01  W-ENTREE                 PIC X(1500) VALUE SPACES.
+       01  W-ENTREE                 PIC X(33400) VALUE SPACES.
        01  W-CHIFFRES               PIC X(16) VALUE '0123456789ABCDEF'.
        01  W-DEMI-OCTETS.
            05 W-RANG                PIC 9(4) COMP.
@@ -47,6 +47,13 @@
        COPY CPREFCLE.
        COPY CPREFTYP.
        COPY CPREFIDE.
+       COPY CPREFIBA.
+       COPY CPREFQUA.
+       COPY CPREFOUV.
+       COPY CPREFMAN.
+       COPY CPREFETA.
+       COPY CPREFACT.
+       COPY CPREFRUB.
        PROCEDURE DIVISION.
        0000-PRINCIPAL.
            PERFORM 1000-LIRE
@@ -125,7 +132,54 @@
                  MOVE 9999 TO RIDE-RC
                  CALL 'SPREFIDE' USING RIDE-PARMS
                  DISPLAY RIDE-RC
+              WHEN 'IBA'
+                 MOVE W-ENTREE TO RIBA-PARMS
+                 MOVE ALL '?' TO RIBA-IBAN
+                 MOVE 9999 TO RIBA-RC
+                 CALL 'SPREFIBA' USING RIBA-PARMS
+                 DISPLAY RIBA-RC ' ' RIBA-IBAN '.'
+              WHEN 'QUA'
+                 MOVE W-ENTREE TO RQUA-ENTREE
+                 MOVE 9999 TO RQUA-RC
+                 CALL 'SPREFQUA' USING RQUA-PARMS
+                 DISPLAY RQUA-RC
+              WHEN 'OUV'
+                 MOVE W-ENTREE TO ROUV-ENTREE
+                 MOVE 9999 TO ROUV-RC
+                 CALL 'SPREFOUV' USING ROUV-PARMS
+                 DISPLAY ROUV-RC
+              WHEN 'MAN'
+                 MOVE W-ENTREE TO RMAN-ENTREE
+                 MOVE '?' TO RMAN-POUVOIR
+                 MOVE 9999 TO RMAN-RC
+                 CALL 'SPREFMAN' USING RMAN-PARMS
+                 DISPLAY RMAN-RC ' ' RMAN-POUVOIR '.'
+              WHEN 'ETA'
+                 PERFORM 3100-APPELER-ETA
+              WHEN 'ACT'
+                 MOVE W-ENTREE TO RACT-ENTREE
+                 MOVE '?' TO RACT-EFFET
+                 MOVE 9999 TO RACT-RC
+                 CALL 'SPREFACT' USING RACT-PARMS
+                 DISPLAY RACT-RC ' ' RACT-EFFET '.'
+              WHEN 'RUB'
+                 MOVE W-ENTREE TO RRUB-ENTREE
+                 MOVE 9999 TO RRUB-RC
+                 CALL 'SPREFRUB' USING RRUB-PARMS
+                 DISPLAY RRUB-RC
               WHEN OTHER
                  DISPLAY 'MODULE INCONNU'
                  SET W-FINI TO TRUE
            END-EVALUATE.
+       3100-APPELER-ETA.
+           MOVE W-ENTREE TO RETA-ENTREE
+           MOVE ALL '?' TO RETA-SORTIE
+           MOVE 9 TO RETA-NB-MOTIFS
+           PERFORM VARYING W-RANG FROM 1 BY 1 UNTIL W-RANG > 5
+              MOVE 9999 TO RETA-MOTIF (W-RANG)
+           END-PERFORM
+           MOVE 9999 TO RETA-RC
+           CALL 'SPREFETA' USING RETA-PARMS
+           DISPLAY RETA-RC ' ' RETA-SORTIE ' ' RETA-NB-MOTIFS ' '
+              RETA-MOTIF (1) RETA-MOTIF (2) RETA-MOTIF (3)
+              RETA-MOTIF (4) RETA-MOTIF (5).

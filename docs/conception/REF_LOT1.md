@@ -56,7 +56,7 @@ La norme du socle s'applique : type, `REF`, objet. Le préfixe des données d'un
 | Sorte | Noms |
 | --- | --- |
 | Programmes | `PGREFDEM`, `PGREFRET`, `PGREFSUI`, `PGREFCOM` |
-| Règles | `SPREFIDE`, `SPREFSIR`, `SPREFAGE`, `SPREFJUS`, `SPREFCLE`, `SPREFTYP`, `SPREFIBA`, `SPREFOUV`, `SPREFMAN`, `SPREFETA`, `SPREFDEL`, `SPREFRUB`, `SPREFACT` |
+| Règles | `SPREFIDE`, `SPREFSIR`, `SPREFAGE`, `SPREFJUS`, `SPREFCLE`, `SPREFTYP`, `SPREFIBA`, `SPREFQUA`, `SPREFOUV`, `SPREFMAN`, `SPREFETA`, `SPREFDEL`, `SPREFRUB`, `SPREFACT` |
 | Traitement d'une demande | `SPREFTPE`, `SPREFTOU`, `SPREFTVI`, `SPREFTDC`, `SPREFTCL` |
 | Services | `SPREFUSA`, `SPREFNOM` |
 | Accès aux données | `DAREFNUM`, `DAREFPER`, `DAREFLIE`, `DAREFCPT`, `DAREFMDT`, `DAREFBLO`, `DAREFCLO`, `DAREFREN`, `DAREFDCL`, `DAREFDEM`, `DAREFLOT`, `DAREFCOM` |
@@ -160,6 +160,7 @@ Les valeurs sont posées par `PGSOCACT`, à deux personnes. Sans valeur en vigue
 | `SPREFCLE` | Fabrique l'écriture qui sert à comparer deux identités | RG-08 |
 | `SPREFTYP` | Contrôle le type de client | RG-09 |
 | `SPREFIBA` | Calcule un IBAN et ses deux clés | RG-12 |
+| `SPREFQUA` | Dit si une personne peut tenir un rôle : titulaire, mandataire, représentant, bénéficiaire | RG-04, 06, 13, 21 |
 | `SPREFOUV` | Contrôle forme, nombre et qualité des titulaires, représentants et bénéficiaires | RG-06, 07, 13, 14 |
 | `SPREFMAN` | Contrôle un mandat, dit s'il est actif à une date | RG-17, 18 |
 | `SPREFETA` | Décide un changement d'état ou de forme, nomme chaque condition manquante | RG-15, 16, 22 à 25 |
@@ -180,6 +181,16 @@ Précisions :
 - **Type de client** : un seul des deux montants sous le seuil suffit pour une microentreprise, comme dans la base. Une `entreprise` aux petits chiffres est acceptée : elle peut appartenir à un groupe qui dépasse les seuils. Un montant s'écrit comme un paramètre du socle : `2000000.00`.
 - **IBAN** : le reste de la division par 97 se calcule par morceaux. Aucun nombre ne dépasse 18 chiffres.
 - **Deux mois** : Db2 ramène le 31/12 au 28/02. La règle demande le 01/03 : le calcul est donc fait par `SPREFDEL`, jamais par la base, qui vérifie seulement un minimum.
+- **Qualité d'une personne** (`SPREFQUA`) : un seul contrôle pour tous les rôles, appelé par `SPREFOUV` et `SPREFMAN`. Titulaire, mandataire et représentant agissent : ils sont connus, vivants, vérifiés et majeurs. Un bénéficiaire est seulement déclaré : il est connu et vivant. Un mandataire, un représentant ou un bénéficiaire inconnu ou décédé donne 1304, comme un titulaire.
+- **Clés d'un IBAN** : la clé RIB rend le numéro entier divisible par 97. La clé d'un IBAN français calculé ainsi vaut donc toujours `76` : ce n'est pas une anomalie. Elle est calculée quand même, et comparée à Python.
+- **Accords** : `SPREFMAN` et `SPREFETA` reçoivent le nombre de titulaires, le nombre d'accords, et si quelqu'un d'autre a aussi donné le sien. Un accord en trop est refusé : 1802 pour un mandat, 1501 pour un compte.
+- **Mandat** : un terme dépassé termine le mandat, même si `PGREFSUI` n'a pas encore posé la fin. Un mandat qui n'a pas commencé peut être révoqué. Une société peut être mandataire.
+- **Plusieurs motifs** : `SPREFETA` les donne tous, dans l'ordre du contrôle. Les autres sous-programmes donnent le premier.
+- **Déjà fait** : clore un compte clos, ou dénoncer un compte indivis, est accepté sans rien changer.
+- **Bénéficiaire à défaut** : il est refusé si la même liste contient un bénéficiaire par le capital, les votes ou un autre contrôle. Plusieurs représentants peuvent être désignés ensemble.
+- **Type d'une validation** : elle répète le type de la demande. S'il est différent, le valideur croit valider autre chose : 3002.
+- **Rubriques** : une valeur vide compte comme absente. `ACCORD` et les listes de `REP` et de `OUV` commencent à `001`, sans trou. `EFFECTIF`, `AFFAIRES`, `BILAN` et `BENTAUX` portent le rang de leur titulaire ou de leur bénéficiaire. Toutes les autres rubriques ont le rang `001`.
+- **Adresse** : elle est donnée en entier, avec la ville et le pays. Dans `MOD`, le numéro, la rue ou le code postal qui manque est donc effacé.
 
 ### Traitement d'une demande, sans SQL
 
@@ -446,32 +457,32 @@ Les trois exemples de chaque règle sont testés : en Gherkin si la règle se v�
 | RG-03 | `SPREFIDE`, `SPREFSIR` | `IDS` | 0301 donnée absente, 0302 clé fausse, 0303 pas 9 chiffres | Propriété : comparaison avec Python |
 | RG-04 | `SPREFAGE` | — | 0401 mineur | Né un 29 février ; propriété sur 100 ans |
 | RG-05 | `SPREFJUS`, `SPREFDEL` | `JUS` | 0501 périmé, 0502 extrait trop vieux, 0503 type impossible, 0504 incomplet, 0505 extrait à venir, 0506 date impossible | Fins de mois |
-| RG-06 | `SPREFOUV`, `SPREFMAN` | — | 0601 personne non vérifiée | Titulaire, mandataire, représentant |
-| RG-07 | `SPREFOUV` | `BEF`, `REP` | 0701 sans représentant, 0702 sans bénéficiaire, 0703 taux de 25 ou moins, 0704 défaut alors qu'un autre existe, 0705 pouvoir sans pièce | 25,00 et 25,01 |
+| RG-06 | `SPREFQUA`, `SPREFOUV`, `SPREFMAN` | — | 0601 personne non vérifiée | Titulaire, mandataire, représentant |
+| RG-07 | `SPREFOUV` | `BEF`, `REP` | 0701 sans représentant, 0702 sans bénéficiaire, 0703 taux de 25 ou moins, 0704 défaut alors qu'un autre existe, 0705 pouvoir sans pièce, 0706 pas une personne physique, 0707 désigné à défaut sans être représentant, 0708 taux absent, en trop ou mal écrit, 0709 titre inconnu | 25,00 et 25,01 |
 | RG-08 | `SPREFCLE`, `DAREFPER` | Clé de `UNI` | 0801 déjà connue, 0802 SIREN déjà connu, 0803 homonyme déclaré sans raison | Deux créations en même temps ; chaque lettre accentuée |
 | RG-09 | `SPREFTYP` | `TYP` | 0901 type impossible, 0902 chiffres absents, 0903 trop grande, 0904 chiffre mal écrit, 0905 chiffres donnés pour un consommateur | 9 et 10 personnes, 2 000 000,01 |
 | RG-10 | `SPREFIDE` | Longueurs | 1001 trop long, 1002 caractère refusé, 1003 ville ou pays absent, 1004 pays mal écrit, 1005 texte vide | Les 256 octets ; fichier en UTF-8 |
 | RG-11 | `SPREFTPE`, `DAREFPER` | 75001 | 1101 justificatif absent, 1102 raison absente, 1103 donnée réservée à une correction, 1104 rien à changer | Lecture à chaque date |
 | RG-12 | `SPREFIBA`, `DAREFNUM` | IBAN unique, `NUM` | — | Propriété : clés comparées à Python |
-| RG-13 | `SPREFOUV`, `SPREFTOU` | `CPT` | 1301 convention à venir, 1302 nombre de titulaires, 1303 société non individuelle, 1304 personne inconnue ou décédée | Panne après chaque appel |
+| RG-13 | `SPREFQUA`, `SPREFOUV`, `SPREFTOU` | `CPT` | 1301 convention à venir, 1302 nombre de titulaires, 1303 société non individuelle, 1304 personne inconnue ou décédée, 1305 forme inconnue, 1306 date de convention impossible | Panne après chaque appel |
 | RG-14 | `SPREFOUV` | Clé de `TIT` | 1401 trop de titulaires, 1402 deux fois la même personne, 1403 non consommateur | Maximum changé par paramètre |
 | RG-15 | `SPREFETA`, `SPREFTVI` | `FOR` 75005 | 1501 pas un titulaire, 1502 compte individuel | Fin de tous les mandats |
 | RG-16 | `SPREFETA` | `ETA` 75005 | 1601 passage interdit | Les neuf passages possibles |
-| RG-17 | `SPREFMAN` | `MAN` | 1701 accord incomplet, 1702 début passé, 1703 terme avant le début, 1704 déjà titulaire, 1705 mandat déjà en cours | Demandé par un mandataire |
-| RG-18 | `SPREFMAN`, `PGREFSUI` | Fin unique, 75001 | 1801 mandat déjà terminé, 1802 pas autorisé | Terme un jour non ouvrable |
+| RG-17 | `SPREFMAN` | `MAN` | 1701 accord incomplet, 1702 début passé, 1703 terme avant le début, 1704 déjà titulaire, 1705 mandat déjà en cours, 1706 date impossible | Demandé par un mandataire |
+| RG-18 | `SPREFMAN`, `PGREFSUI` | Fin unique, 75001 | 1801 mandat déjà terminé, 1802 pas autorisé, 1803 aucun mandat | Terme un jour non ouvrable |
 | RG-19 | `SPREFTVI`, `DAREFBLO` | `BLO` | 1901 pièce absente, 1902 étendue ou motif inconnu | Toutes les combinaisons de deux blocages |
 | RG-20 | `SPREFACT`, `DAREFDEM` | `APP` | 2001 blocage déjà levé ou inconnu | Levée directe sans valideur |
 | RG-21 | `SPREFTDC` | Clé de `DCD` | 2101 date à venir ou avant la naissance, 2102 déjà décédée | Panne après chaque appel ; défunt sur cinq comptes |
 | RG-22 | `SPREFDEL`, `PGREFSUI` | `CLO` | 2201 accord incomplet | 30e jour, puis retard ; chaque empêchement |
-| RG-23 | `SPREFDEL`, `SPREFETA` | `ETA` 75005 | 2301 préavis non écoulé, 2302 lettre à venir, 2303 lettre ou pièce absente | Lettre du 28 au 31/12 |
+| RG-23 | `SPREFDEL`, `SPREFETA` | `ETA` 75005 | 2301 préavis non écoulé, 2302 lettre à venir, 2303 lettre ou pièce absente, 2304 date de lettre impossible | Lettre du 28 au 31/12 |
 | RG-24 | `SPREFETA`, `SPREFTCL`, `SPCGESOL` | `ETA` 75005 | 2401 pas en clôture, 2402 bloqué, 2403 solde non nul, 2404 opération en attente | Les conditions ensemble ; `CGE` muet |
 | RG-25 | `SPREFETA` | 75001, 75005 | 2501 compte clos | Chaque type de demande sur un compte clos |
 | RG-26 | `SPREFUSA`, `DAREFCPT` | Verrou du compte | — | Blocage pendant une opération ; base arrêtée |
 | RG-27 | `SPREFTVI`, `DAREFREN` | `REN` | 2701 consommateur, 2702 non averti, 2703 déjà active, 2704 aucune en cours | Devenu consommateur |
 | RG-28 | `SPREFNOM`, `SPREFTPE` | — | 2801 onzième nom, 2802 personne sans SIREN, 2803 nom déjà donné ou inconnu | Compte joint ; nom retiré |
 | RG-29 | `DAREFDCL`, `SPREFDEL` | Limite de `DCL` | — | Panne entre l'évènement et l'inscription ; chaque évènement |
-| RG-30 | `SPREFACT`, `SPREFRUB` | `APP` | 3001 même personne, 3002 référence inconnue ou rejetée, 3003 déjà validée, 3004 rubrique absente, 3005 rubrique inconnue ou en double, 3006 pas de validation pour ce type | Chaque règle devenue fausse entre demande et validation |
-| RG-31 | `SPREFACT`, `DAREFLOT` | `CLE`, `RES` 75001 | 3101 même clé, autre contenu, 3102 agent ou clé mal écrit | Recherche de chaque donnée personnelle du jeu d'essai dans les traces et les sorties |
+| RG-30 | `SPREFACT`, `SPREFRUB` | `APP` | 3001 même personne, 3002 référence inconnue ou rejetée, 3003 déjà validée, 3004 rubrique absente, 3005 rubrique inconnue ou en double, 3006 pas de validation pour ce type, 3007 type de demande inconnu, 3008 rang impossible, 3009 plus de 300 rubriques | Chaque règle devenue fausse entre demande et validation |
+| RG-31 | `SPREFACT`, `DAREFLOT` | `CLE`, `RES` 75001 | 3101 même clé, autre contenu, 3102 agent ou clé mal écrit, 3103 ni demande ni validation, 3104 référence donnée pour une demande | Recherche de chaque donnée personnelle du jeu d'essai dans les traces et les sorties |
 
 Un compte ou une personne absents de la base donnent `0001` et `0002`. Les motifs `00xx` ne viennent d'aucune règle ; ceux qui arrêtent tout le fichier, avec 12, sont :
 
@@ -486,7 +497,7 @@ Un compte ou une personne absents de la base donnent `0001` et `0002`. Les motif
 | 0016 | Numérotation épuisée |
 | 0017 | `CGE` ne répond pas |
 | 0018 | Fichier modifié pendant le traitement |
-| 0021 à 0026 | Appel impossible d'un sous-programme de règles : c'est un défaut du programme qui appelle |
+| 0021 à 0033 | Appel impossible d'un sous-programme de règles : c'est un défaut du programme qui appelle |
 
 Pannes de la section 8 de la spécification :
 
@@ -517,7 +528,7 @@ Chaque ligne est une PR, avec ses tests écrits d'abord.
 | --- | --- | --- |
 | 1 | Changements du socle (section 9), outils à plusieurs périmètres | Le socle marche toujours, et une base 0.1.0 se met à jour |
 | 2 | Règles des personnes : `IDE`, `SIR`, `AGE`, `JUS`, `CLE`, `TYP`, et `DEL` pour les trois mois d'un extrait | Les règles 02 à 05 et 08 à 10, sans base |
-| 3 | Règles des comptes et des demandes : `IBA`, `OUV`, `MAN`, `ETA`, `RUB`, `ACT`, et les autres délais de `DEL` | Les règles 06, 07, 12 à 25 et 30, sans base |
+| 3 | Règles des comptes et des demandes : `IBA`, `QUA`, `OUV`, `MAN`, `ETA`, `RUB`, `ACT`, et les autres délais de `DEL` | Les règles 06, 07, 12 à 18, 20, 22 à 25, 30 et 31, et les délais de 29, sans base. Les règles 19 et 21 viennent aux étapes 8 et 9 |
 | 4 | Scripts de `REF` | Les barrières |
 | 5 | Modules `DAREF` | L'accès à la base, les verrous |
 | 6 | `PGREFDEM`, `SPREFTPE`, `PGREFRET` | **Une personne créée à deux, du fichier à la réponse** |

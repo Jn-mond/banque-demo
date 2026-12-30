@@ -1,0 +1,72 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. SPREFQUA.
+      *----------------------------------------------------------------*
+      * REFERENTIEL - UNE PERSONNE PEUT-ELLE TENIR UN ROLE ?
+      * REGLES  : REF-RG-04 MAJORITE
+      *           REF-RG-06 RIEN SANS IDENTITE VERIFIEE
+      *           REF-RG-13 PERSONNE CONNUE
+      *           REF-RG-21 PLUS RIEN APRES UN DECES
+      * SOURCES : S1, S2, S5 ET S6 DE LA SPECIFICATION
+      *
+      * UN SEUL CONTROLE POUR TOUS LES ROLES : TITULAIRE, MANDATAIRE,
+      * REPRESENTANT, BENEFICIAIRE. APPELE PAR SPREFOUV ET SPREFMAN.
+      * UNE SOCIETE N'A NI AGE NI DECES. UNE FICHE QUI DIT LE CONTRAIRE
+      * EST UN DEFAUT DU PROGRAMME QUI APPELLE.
+      *----------------------------------------------------------------*
+       DATA DIVISION.
+       LOCAL-STORAGE SECTION.
+       COPY CPSOCDAT.
+       COPY CPREFAGE.
+       LINKAGE SECTION.
+       COPY CPREFQUA.
+       PROCEDURE DIVISION USING RQUA-PARMS.
+       0000-PRINCIPAL.
+           SET RQUA-OK TO TRUE
+           MOVE RQUA-DATE TO SDAT-DATE
+           CALL 'SPSOCDAT' USING SDAT-PARMS
+           EVALUATE TRUE
+              WHEN NOT SDAT-OK
+              WHEN NOT RQUA-AGIR AND NOT RQUA-EXISTER
+                 SET RQUA-APPEL-KO TO TRUE
+              WHEN RQUA-INCONNUE
+                 SET RQUA-PERSONNE-KO TO TRUE
+              WHEN RQUA-CONNUE
+                 PERFORM 1000-CONTROLER-LA-FICHE
+              WHEN OTHER
+                 SET RQUA-APPEL-KO TO TRUE
+           END-EVALUATE
+           IF RQUA-OK
+              PERFORM 2000-CONTROLER-LA-QUALITE
+           END-IF
+           GOBACK.
+
+       1000-CONTROLER-LA-FICHE.
+           EVALUATE TRUE
+              WHEN NOT RQUA-VERIFIEE AND NOT RQUA-SANS-VERIFICATION
+              WHEN NOT RQUA-DECEDEE AND NOT RQUA-VIVANTE
+                 SET RQUA-APPEL-KO TO TRUE
+              WHEN RQUA-PHYSIQUE
+                 MOVE RQUA-NAISSANCE TO RAGE-NAISSANCE
+                 MOVE RQUA-DATE TO RAGE-DATE
+                 CALL 'SPREFAGE' USING RAGE-PARMS
+                 IF RAGE-APPEL-KO
+                    SET RQUA-APPEL-KO TO TRUE
+                 END-IF
+              WHEN RQUA-SOCIETE AND RQUA-VIVANTE
+                 AND RQUA-NAISSANCE = SPACES
+                 SET RAGE-MAJEUR TO TRUE
+              WHEN OTHER
+                 SET RQUA-APPEL-KO TO TRUE
+           END-EVALUATE.
+
+       2000-CONTROLER-LA-QUALITE.
+           EVALUATE TRUE
+              WHEN RQUA-DECEDEE
+                 SET RQUA-PERSONNE-KO TO TRUE
+              WHEN RQUA-EXISTER
+                 CONTINUE
+              WHEN RQUA-SANS-VERIFICATION
+                 SET RQUA-NON-VERIFIEE TO TRUE
+              WHEN OTHER
+                 MOVE RAGE-RC TO RQUA-RC
+           END-EVALUATE.

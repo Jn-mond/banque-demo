@@ -1,0 +1,336 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. SPREFRUB.
+      *----------------------------------------------------------------*
+      * REFERENTIEL - RUBRIQUES D'UNE DEMANDE
+      * REGLE   : REF-RG-30
+      * SOURCE  : CONTRAT REFDEMANDE 1.0, CONCEPTION DU REFERENTIEL,
+      *           SECTION 8
+      *
+      * SEULE LA PRESENCE DES RUBRIQUES EST VUE ICI. LEUR VALEUR EST
+      * CONTROLEE PAR LES REGLES. LE PREMIER ECART EST RENDU : LES
+      * RUBRIQUES DANS LEUR ORDRE, PUIS CELLES QUI MANQUENT, PUIS LES
+      * RANGS ET LES RUBRIQUES LIEES.
+      * UNE VALIDATION N'A AUCUNE RUBRIQUE.
+      *----------------------------------------------------------------*
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+      *    UNE LIGNE PAR RUBRIQUE ADMISE, LES TYPES SE SUIVENT :
+      *      TYPE     3 POSITIONS
+      *      NOM      8 POSITIONS
+      *      USAGE    O OBLIGATOIRE, F FACULTATIVE, A FACULTATIVE MAIS
+      *               IL EN FAUT AU MOINS UNE
+      *      RANGS    U UN SEUL, 001 ; S UNE SUITE SANS TROU DEPUIS
+      *               001 ; L CELUI DE LA RUBRIQUE LIEE
+      *      LIEN     8 POSITIONS : EXIGEE AU MEME RANG
+       01  W-TABLE.
+      *    CREER UNE PERSONNE PHYSIQUE
+           05 FILLER PIC X(21) VALUE 'PPHNOM     OU        '.
+           05 FILLER PIC X(21) VALUE 'PPHPRENOMS OU        '.
+           05 FILLER PIC X(21) VALUE 'PPHNAISDATEOU        '.
+           05 FILLER PIC X(21) VALUE 'PPHNAISVILLOU        '.
+           05 FILLER PIC X(21) VALUE 'PPHNAISPAYSOU        '.
+           05 FILLER PIC X(21) VALUE 'PPHADRVILLEOUADRPAYS '.
+           05 FILLER PIC X(21) VALUE 'PPHADRPAYS OUADRVILLE'.
+           05 FILLER PIC X(21) VALUE 'PPHSIREN   FU        '.
+           05 FILLER PIC X(21) VALUE 'PPHADRNUM  FUADRVILLE'.
+           05 FILLER PIC X(21) VALUE 'PPHADRRUE  FUADRVILLE'.
+           05 FILLER PIC X(21) VALUE 'PPHADRCP   FUADRVILLE'.
+           05 FILLER PIC X(21) VALUE 'PPHJUSTYPE FUJUSNUM  '.
+           05 FILLER PIC X(21) VALUE 'PPHJUSNUM  FUJUSPAYS '.
+           05 FILLER PIC X(21) VALUE 'PPHJUSPAYS FUJUSDATE '.
+           05 FILLER PIC X(21) VALUE 'PPHJUSDATE FUJUSTYPE '.
+           05 FILLER PIC X(21) VALUE 'PPHHOMONYMEFU        '.
+      *    CREER UNE SOCIETE
+           05 FILLER PIC X(21) VALUE 'PSODENOMIN OU        '.
+           05 FILLER PIC X(21) VALUE 'PSOFORMEJUROU        '.
+           05 FILLER PIC X(21) VALUE 'PSOSIREN   OU        '.
+           05 FILLER PIC X(21) VALUE 'PSOADRVILLEOUADRPAYS '.
+           05 FILLER PIC X(21) VALUE 'PSOADRPAYS OUADRVILLE'.
+           05 FILLER PIC X(21) VALUE 'PSOADRNUM  FUADRVILLE'.
+           05 FILLER PIC X(21) VALUE 'PSOADRRUE  FUADRVILLE'.
+           05 FILLER PIC X(21) VALUE 'PSOADRCP   FUADRVILLE'.
+           05 FILLER PIC X(21) VALUE 'PSOJUSTYPE FUJUSNUM  '.
+           05 FILLER PIC X(21) VALUE 'PSOJUSNUM  FUJUSPAYS '.
+           05 FILLER PIC X(21) VALUE 'PSOJUSPAYS FUJUSDATE '.
+           05 FILLER PIC X(21) VALUE 'PSOJUSDATE FUJUSTYPE '.
+      *    MODIFIER UNE PERSONNE
+           05 FILLER PIC X(21) VALUE 'MODPERSONNEOU        '.
+           05 FILLER PIC X(21) VALUE 'MODNOM     AU        '.
+           05 FILLER PIC X(21) VALUE 'MODPRENOMS AU        '.
+           05 FILLER PIC X(21) VALUE 'MODDENOMIN AU        '.
+           05 FILLER PIC X(21) VALUE 'MODFORMEJURAU        '.
+           05 FILLER PIC X(21) VALUE 'MODSIREN   AU        '.
+           05 FILLER PIC X(21) VALUE 'MODADRNUM  AUADRVILLE'.
+           05 FILLER PIC X(21) VALUE 'MODADRRUE  AUADRVILLE'.
+           05 FILLER PIC X(21) VALUE 'MODADRCP   AUADRVILLE'.
+           05 FILLER PIC X(21) VALUE 'MODADRVILLEAUADRPAYS '.
+           05 FILLER PIC X(21) VALUE 'MODADRPAYS AUADRVILLE'.
+           05 FILLER PIC X(21) VALUE 'MODJUSTYPE AUJUSNUM  '.
+           05 FILLER PIC X(21) VALUE 'MODJUSNUM  AUJUSPAYS '.
+           05 FILLER PIC X(21) VALUE 'MODJUSPAYS AUJUSDATE '.
+           05 FILLER PIC X(21) VALUE 'MODJUSDATE AUJUSTYPE '.
+           05 FILLER PIC X(21) VALUE 'MODHOMONYMEAU        '.
+      *    CORRIGER UNE PERSONNE
+           05 FILLER PIC X(21) VALUE 'CORPERSONNEOU        '.
+           05 FILLER PIC X(21) VALUE 'CORRAISON  OU        '.
+           05 FILLER PIC X(21) VALUE 'CORNAISDATEAU        '.
+           05 FILLER PIC X(21) VALUE 'CORNAISVILLAU        '.
+           05 FILLER PIC X(21) VALUE 'CORNAISPAYSAU        '.
+           05 FILLER PIC X(21) VALUE 'CORSIREN   AU        '.
+           05 FILLER PIC X(21) VALUE 'CORHOMONYMEAU        '.
+      *    VERIFIER UNE PERSONNE
+           05 FILLER PIC X(21) VALUE 'JUSPERSONNEOU        '.
+           05 FILLER PIC X(21) VALUE 'JUSJUSTYPE OUJUSNUM  '.
+           05 FILLER PIC X(21) VALUE 'JUSJUSNUM  OUJUSPAYS '.
+           05 FILLER PIC X(21) VALUE 'JUSJUSPAYS OUJUSDATE '.
+           05 FILLER PIC X(21) VALUE 'JUSJUSDATE OUJUSTYPE '.
+      *    NOM COMMERCIAL
+           05 FILLER PIC X(21) VALUE 'NCOPERSONNEOU        '.
+           05 FILLER PIC X(21) VALUE 'NCOSENS    OU        '.
+           05 FILLER PIC X(21) VALUE 'NCONOMCOM  OU        '.
+      *    REPRESENTANTS ET BENEFICIAIRES
+           05 FILLER PIC X(21) VALUE 'REPPERSONNEOU        '.
+           05 FILLER PIC X(21) VALUE 'REPREPRES  OSPIECE   '.
+           05 FILLER PIC X(21) VALUE 'REPPIECE   OSREPRES  '.
+           05 FILLER PIC X(21) VALUE 'REPBENEF   OSBENTITRE'.
+           05 FILLER PIC X(21) VALUE 'REPBENTITREOSBENEF   '.
+           05 FILLER PIC X(21) VALUE 'REPBENTAUX FLBENEF   '.
+      *    OUVRIR UN COMPTE
+           05 FILLER PIC X(21) VALUE 'OUVFORME   OU        '.
+           05 FILLER PIC X(21) VALUE 'OUVCONVDATEOU        '.
+           05 FILLER PIC X(21) VALUE 'OUVTITUL   OSTYPECLI '.
+           05 FILLER PIC X(21) VALUE 'OUVTYPECLI OSTITUL   '.
+           05 FILLER PIC X(21) VALUE 'OUVEFFECTIFFLTITUL   '.
+           05 FILLER PIC X(21) VALUE 'OUVAFFAIRESFLTITUL   '.
+           05 FILLER PIC X(21) VALUE 'OUVBILAN   FLTITUL   '.
+      *    CHANGER UN TYPE DE CLIENT
+           05 FILLER PIC X(21) VALUE 'TYPCOMPTE  OU        '.
+           05 FILLER PIC X(21) VALUE 'TYPTITUL   OU        '.
+           05 FILLER PIC X(21) VALUE 'TYPTYPECLI OU        '.
+           05 FILLER PIC X(21) VALUE 'TYPEFFECTIFFUTITUL   '.
+           05 FILLER PIC X(21) VALUE 'TYPAFFAIRESFUTITUL   '.
+           05 FILLER PIC X(21) VALUE 'TYPBILAN   FUTITUL   '.
+      *    DENONCER UN COMPTE JOINT
+           05 FILLER PIC X(21) VALUE 'DENCOMPTE  OU        '.
+           05 FILLER PIC X(21) VALUE 'DENACCORD  OS        '.
+      *    DONNER UN MANDAT
+           05 FILLER PIC X(21) VALUE 'MANCOMPTE  OU        '.
+           05 FILLER PIC X(21) VALUE 'MANMANDATAIOU        '.
+           05 FILLER PIC X(21) VALUE 'MANDEBUT   OU        '.
+           05 FILLER PIC X(21) VALUE 'MANACCORD  OS        '.
+           05 FILLER PIC X(21) VALUE 'MANTERME   FU        '.
+      *    REVOQUER UN MANDAT
+           05 FILLER PIC X(21) VALUE 'RMACOMPTE  OU        '.
+           05 FILLER PIC X(21) VALUE 'RMAMANDATAIOU        '.
+           05 FILLER PIC X(21) VALUE 'RMAACCORD  OS        '.
+      *    RENONCER A UN MANDAT
+           05 FILLER PIC X(21) VALUE 'NMACOMPTE  OU        '.
+           05 FILLER PIC X(21) VALUE 'NMAMANDATAIOU        '.
+           05 FILLER PIC X(21) VALUE 'NMAACCORD  OS        '.
+      *    BLOQUER UN COMPTE
+           05 FILLER PIC X(21) VALUE 'BLOCOMPTE  OU        '.
+           05 FILLER PIC X(21) VALUE 'BLOETENDUE OU        '.
+           05 FILLER PIC X(21) VALUE 'BLOMOTIF   OU        '.
+           05 FILLER PIC X(21) VALUE 'BLOPIECE   OU        '.
+      *    LEVER UN BLOCAGE
+           05 FILLER PIC X(21) VALUE 'LEVCOMPTE  OU        '.
+           05 FILLER PIC X(21) VALUE 'LEVBLOCAGE OU        '.
+           05 FILLER PIC X(21) VALUE 'LEVRAISON  OU        '.
+           05 FILLER PIC X(21) VALUE 'LEVPIECE   OU        '.
+      *    ENREGISTRER UN DECES
+           05 FILLER PIC X(21) VALUE 'DCDPERSONNEOU        '.
+           05 FILLER PIC X(21) VALUE 'DCDDCDDATE OU        '.
+           05 FILLER PIC X(21) VALUE 'DCDPIECE   OU        '.
+      *    CLOTURE PAR LE CLIENT
+           05 FILLER PIC X(21) VALUE 'CLOCOMPTE  OU        '.
+           05 FILLER PIC X(21) VALUE 'CLOACCORD  OS        '.
+      *    CLOTURE PAR LA BANQUE
+           05 FILLER PIC X(21) VALUE 'CLBCOMPTE  OU        '.
+           05 FILLER PIC X(21) VALUE 'CLBLETTRE  OU        '.
+           05 FILLER PIC X(21) VALUE 'CLBPIECE   OU        '.
+      *    RETIRER UNE CLOTURE
+           05 FILLER PIC X(21) VALUE 'RCLCOMPTE  OU        '.
+           05 FILLER PIC X(21) VALUE 'RCLACCORD  FS        '.
+           05 FILLER PIC X(21) VALUE 'RCLPIECE   FU        '.
+      *    CLORE
+           05 FILLER PIC X(21) VALUE 'CLFCOMPTE  OU        '.
+      *    RENONCER A LA VERIFICATION
+           05 FILLER PIC X(21) VALUE 'RENCOMPTE  OU        '.
+           05 FILLER PIC X(21) VALUE 'RENACCORD  OS        '.
+           05 FILLER PIC X(21) VALUE 'RENAVERTI  OU        '.
+      *    FIN DE CETTE RENONCIATION
+           05 FILLER PIC X(21) VALUE 'FRECOMPTE  OU        '.
+           05 FILLER PIC X(21) VALUE 'FREACCORD  OS        '.
+       01  W-REGLES REDEFINES W-TABLE.
+           05 W-REGLE               OCCURS 116 TIMES.
+              10 W-TYPE             PIC X(3).
+              10 W-NOM              PIC X(8).
+              10 W-USAGE            PIC X(1).
+                 88 W-OBLIGATOIRE            VALUE 'O'.
+                 88 W-AU-MOINS-UNE           VALUE 'A'.
+              10 W-RANGS            PIC X(1).
+                 88 W-UN-SEUL-RANG           VALUE 'U'.
+                 88 W-SUITE-SANS-TROU        VALUE 'S'.
+              10 W-LIEN             PIC X(8).
+       01  W-NB-REGLES              PIC S9(4) COMP VALUE 116.
+       LOCAL-STORAGE SECTION.
+      *    LES REGLES DU TYPE DEMANDE
+       01  L-PREMIERE               PIC S9(4) COMP.
+       01  L-DERNIERE               PIC S9(4) COMP.
+       01  L-REGLE                  PIC S9(4) COMP.
+       01  L-RUBRIQUE               PIC S9(4) COMP.
+       01  L-AUTRE                  PIC S9(4) COMP.
+       01  L-RANG                   PIC 9(3).
+      *    CE QUE 9000-CHERCHER CHERCHE, PARMI LES L-JUSQU-A PREMIERES
+       01  L-JUSQU-A                PIC S9(4) COMP.
+       01  L-CHERCHE.
+           05 L-NOM                 PIC X(8).
+           05 L-RANG-X              PIC X(3).
+       01  L-PRESENCE               PIC X(1).
+           88 L-TROUVEE                      VALUE 'O'.
+           88 L-NON-TROUVEE                  VALUE 'N'.
+      *    TYPES A COMPLETER D'AU MOINS UNE RUBRIQUE
+       01  L-CONTENU                PIC X(1).
+           88 L-CONTENU-MANQUE               VALUE 'M'.
+           88 L-CONTENU-SUFFIT               VALUE 'S'.
+       LINKAGE SECTION.
+       COPY CPREFRUB.
+       PROCEDURE DIVISION USING RRUB-PARMS.
+       0000-PRINCIPAL.
+           SET RRUB-OK TO TRUE
+           IF RRUB-NOMBRE IS NOT NUMERIC
+              OR (NOT RRUB-DEMANDE AND NOT RRUB-VALIDATION)
+              SET RRUB-APPEL-KO TO TRUE
+           ELSE
+              PERFORM 1000-CHERCHER-LE-TYPE
+           END-IF
+           IF RRUB-OK
+              EVALUATE TRUE
+                 WHEN RRUB-VALIDATION AND RRUB-NOMBRE > 0
+                    SET RRUB-INCONNUE-OU-DOUBLE TO TRUE
+                 WHEN RRUB-VALIDATION
+                    CONTINUE
+                 WHEN NOT RRUB-NOMBRE-ADMIS
+                    SET RRUB-TROP-DE-RUBRIQUES TO TRUE
+                 WHEN OTHER
+                    PERFORM 2000-CONTROLER-LA-DEMANDE
+              END-EVALUATE
+           END-IF
+           GOBACK.
+
+       1000-CHERCHER-LE-TYPE.
+           MOVE 0 TO L-PREMIERE
+           MOVE 0 TO L-DERNIERE
+           PERFORM VARYING L-REGLE FROM 1 BY 1
+              UNTIL L-REGLE > W-NB-REGLES
+              IF W-TYPE (L-REGLE) = RRUB-TYPE
+                 MOVE L-REGLE TO L-DERNIERE
+                 IF L-PREMIERE = 0
+                    MOVE L-REGLE TO L-PREMIERE
+                 END-IF
+              END-IF
+           END-PERFORM
+           IF L-PREMIERE = 0
+              SET RRUB-TYPE-KO TO TRUE
+           END-IF.
+
+       2000-CONTROLER-LA-DEMANDE.
+           PERFORM 2100-CONTROLER-UNE-RUBRIQUE
+              VARYING L-RUBRIQUE FROM 1 BY 1
+              UNTIL L-RUBRIQUE > RRUB-NOMBRE OR NOT RRUB-OK
+           IF RRUB-OK
+              PERFORM 2200-CHERCHER-LES-ABSENTES
+           END-IF
+           IF RRUB-OK
+              PERFORM 2300-CONTROLER-UN-LIEN
+                 VARYING L-RUBRIQUE FROM 1 BY 1
+                 UNTIL L-RUBRIQUE > RRUB-NOMBRE OR NOT RRUB-OK
+           END-IF.
+
+       2100-CONTROLER-UNE-RUBRIQUE.
+           PERFORM 8000-CHERCHER-LA-REGLE
+           EVALUATE TRUE
+              WHEN L-REGLE > L-DERNIERE
+                 SET RRUB-INCONNUE-OU-DOUBLE TO TRUE
+              WHEN RRUB-RANG (L-RUBRIQUE) IS NOT NUMERIC
+              WHEN RRUB-RANG (L-RUBRIQUE) = '000'
+              WHEN W-UN-SEUL-RANG (L-REGLE)
+                 AND RRUB-RANG (L-RUBRIQUE) NOT = '001'
+                 SET RRUB-RANG-KO TO TRUE
+              WHEN RRUB-VALEUR (L-RUBRIQUE) = SPACES
+                 SET RRUB-ABSENTE TO TRUE
+              WHEN OTHER
+                 MOVE RRUB-NOM (L-RUBRIQUE) TO L-NOM
+                 MOVE RRUB-RANG (L-RUBRIQUE) TO L-RANG-X
+                 SUBTRACT 1 FROM L-RUBRIQUE GIVING L-JUSQU-A
+                 PERFORM 9000-CHERCHER
+                 IF L-TROUVEE
+                    SET RRUB-INCONNUE-OU-DOUBLE TO TRUE
+                 END-IF
+           END-EVALUATE.
+
+       2200-CHERCHER-LES-ABSENTES.
+           SET L-CONTENU-SUFFIT TO TRUE
+           PERFORM VARYING L-REGLE FROM L-PREMIERE BY 1
+              UNTIL L-REGLE > L-DERNIERE
+              IF W-AU-MOINS-UNE (L-REGLE)
+                 SET L-CONTENU-MANQUE TO TRUE
+              END-IF
+           END-PERFORM
+           MOVE RRUB-NOMBRE TO L-JUSQU-A
+           MOVE '001' TO L-RANG-X
+           PERFORM VARYING L-REGLE FROM L-PREMIERE BY 1
+              UNTIL L-REGLE > L-DERNIERE
+              MOVE W-NOM (L-REGLE) TO L-NOM
+              PERFORM 9000-CHERCHER
+              IF L-NON-TROUVEE AND W-OBLIGATOIRE (L-REGLE)
+                 SET RRUB-ABSENTE TO TRUE
+              END-IF
+              IF L-TROUVEE AND W-AU-MOINS-UNE (L-REGLE)
+                 SET L-CONTENU-SUFFIT TO TRUE
+              END-IF
+           END-PERFORM
+           IF L-CONTENU-MANQUE
+              SET RRUB-ABSENTE TO TRUE
+           END-IF.
+
+       2300-CONTROLER-UN-LIEN.
+           PERFORM 8000-CHERCHER-LA-REGLE
+           MOVE RRUB-NOMBRE TO L-JUSQU-A
+           IF W-SUITE-SANS-TROU (L-REGLE)
+              AND RRUB-RANG (L-RUBRIQUE) NOT = '001'
+              MOVE RRUB-NOM (L-RUBRIQUE) TO L-NOM
+              MOVE RRUB-RANG (L-RUBRIQUE) TO L-RANG
+              SUBTRACT 1 FROM L-RANG
+              MOVE L-RANG TO L-RANG-X
+              PERFORM 9000-CHERCHER
+              IF L-NON-TROUVEE
+                 SET RRUB-RANG-KO TO TRUE
+              END-IF
+           END-IF
+           IF RRUB-OK AND W-LIEN (L-REGLE) NOT = SPACES
+              MOVE W-LIEN (L-REGLE) TO L-NOM
+              MOVE RRUB-RANG (L-RUBRIQUE) TO L-RANG-X
+              PERFORM 9000-CHERCHER
+              IF L-NON-TROUVEE
+                 SET RRUB-ABSENTE TO TRUE
+              END-IF
+           END-IF.
+
+      *    L-REGLE DEPASSE L-DERNIERE SI LA RUBRIQUE N'EST PAS ADMISE.
+       8000-CHERCHER-LA-REGLE.
+           MOVE L-PREMIERE TO L-REGLE
+           PERFORM UNTIL L-REGLE > L-DERNIERE
+              OR W-NOM (L-REGLE) = RRUB-NOM (L-RUBRIQUE)
+              ADD 1 TO L-REGLE
+           END-PERFORM.
+
+       9000-CHERCHER.
+           SET L-NON-TROUVEE TO TRUE
+           PERFORM VARYING L-AUTRE FROM 1 BY 1
+              UNTIL L-AUTRE > L-JUSQU-A OR L-TROUVEE
+              IF RRUB-NOM (L-AUTRE) = L-NOM
+                 AND RRUB-RANG (L-AUTRE) = L-RANG-X
+                 SET L-TROUVEE TO TRUE
+              END-IF
+           END-PERFORM.

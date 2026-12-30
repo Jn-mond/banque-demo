@@ -1,0 +1,149 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. SPREFACT.
+      *----------------------------------------------------------------*
+      * REFERENTIEL - AGENT, CLE, REFERENCE ET DEUX PERSONNES
+      * REGLES  : REF-RG-20 BLOQUER VITE, DEBLOQUER A DEUX
+      *           REF-RG-30 DEUX PERSONNES, SAUF POUR PROTEGER
+      *           REF-RG-31 UNE DEMANDE, UNE REFERENCE, UNE TRACE
+      * SOURCES : DECISIONS DU PROJET D-07 ET D-15
+      *
+      * TROIS DEMANDES PROTEGENT ET S'APPLIQUENT SANS ATTENDRE :
+      * BLOQUER, ENREGISTRER UN DECES, REVOQUER UN MANDAT. ELLES N'ONT
+      * DONC PAS DE VALIDATION. SPREFRUB VERIFIE QUE LE TYPE EXISTE.
+      *----------------------------------------------------------------*
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01  W-MAXI-CLE               PIC 9(3) VALUE 35.
+       01  W-PERIMETRE              PIC X(3) VALUE 'REF'.
+       LOCAL-STORAGE SECTION.
+       01  L-CODE                   PIC X(6).
+       01  L-CARACTERE              PIC X(1).
+       01  L-POSITION               PIC S9(4) COMP.
+       01  L-LECTURE                PIC X(1).
+           88 L-CODE-JUSTE                   VALUE 'O'.
+           88 L-CODE-FAUX                    VALUE 'N'.
+       COPY CPREFIDE.
+       LINKAGE SECTION.
+       COPY CPREFACT.
+       PROCEDURE DIVISION USING RACT-PARMS.
+       0000-PRINCIPAL.
+           SET RACT-OK TO TRUE
+           MOVE SPACE TO RACT-EFFET
+           EVALUATE TRUE
+              WHEN RACT-LIGNE
+                 PERFORM 1000-CONTROLER-LA-LIGNE
+              WHEN RACT-CLE-CONNUE
+                 PERFORM 2000-CONTROLER-LA-CLE
+              WHEN RACT-VALIDER
+                 PERFORM 3000-CONTROLER-LA-VALIDATION
+              WHEN RACT-LEVER
+                 PERFORM 4000-CONTROLER-LE-BLOCAGE
+              WHEN OTHER
+                 SET RACT-APPEL-KO TO TRUE
+           END-EVALUATE
+           GOBACK.
+
+       1000-CONTROLER-LA-LIGNE.
+           MOVE RACT-AGENT TO L-CODE
+           PERFORM 9000-CONTROLER-UN-AGENT
+           PERFORM 1100-LIRE-LA-CLE
+           EVALUATE TRUE
+              WHEN NOT RACT-DEMANDE AND NOT RACT-VALIDATION
+                 SET RACT-SENS-KO TO TRUE
+              WHEN L-CODE-FAUX OR NOT RIDE-OK
+                 SET RACT-AGENT-OU-CLE-KO TO TRUE
+              WHEN RACT-DEMANDE AND RACT-REFERENCE NOT = SPACES
+                 SET RACT-REFERENCE-EN-TROP TO TRUE
+              WHEN RACT-DEMANDE AND RACT-IMMEDIAT
+                 SET RACT-TOUT-DE-SUITE TO TRUE
+              WHEN RACT-DEMANDE
+                 SET RACT-APRES-VALIDATION TO TRUE
+              WHEN RACT-IMMEDIAT
+                 SET RACT-SANS-VALIDATION TO TRUE
+              WHEN RACT-REFERENCE (1:3) NOT = W-PERIMETRE
+              WHEN RACT-REFERENCE (4:) IS NOT NUMERIC
+                 SET RACT-REFERENCE-KO TO TRUE
+              WHEN OTHER
+                 SET RACT-VALIDATION-LUE TO TRUE
+           END-EVALUATE.
+
+       1100-LIRE-LA-CLE.
+           MOVE SPACES TO RIDE-ENTREE
+           SET RIDE-UN-TEXTE TO TRUE
+           MOVE RACT-CLE TO RIDE-TEXTE
+           MOVE W-MAXI-CLE TO RIDE-MAXI
+           CALL 'SPREFIDE' USING RIDE-PARMS.
+
+      *    MEME CONTENU : L'APPELANT REND LA PREMIERE REPONSE.
+       2000-CONTROLER-LA-CLE.
+           EVALUATE TRUE
+              WHEN RACT-MEME-CONTENU
+                 CONTINUE
+              WHEN RACT-AUTRE-CONTENU
+                 SET RACT-CLE-REPRISE TO TRUE
+              WHEN OTHER
+                 SET RACT-APPEL-KO TO TRUE
+           END-EVALUATE.
+
+      *    LE TYPE ECRIT DANS LA VALIDATION EST CELUI DE LA DEMANDE :
+      *    SINON, LE VALIDEUR CROIT VALIDER AUTRE CHOSE.
+       3000-CONTROLER-LA-VALIDATION.
+           PERFORM 3100-CONTROLER-APPEL
+           IF RACT-OK
+              EVALUATE TRUE
+                 WHEN RACT-INCONNUE-OU-REJETEE
+                 WHEN RACT-TYPE NOT = RACT-TYPE-DEMANDE
+                    SET RACT-REFERENCE-KO TO TRUE
+                 WHEN RACT-IMMEDIAT
+                    SET RACT-SANS-VALIDATION TO TRUE
+                 WHEN RACT-DEJA-APPLIQUEE
+                    SET RACT-DEJA-VALIDEE TO TRUE
+                 WHEN RACT-AGENT = RACT-DEMANDEUR
+                    SET RACT-MEME-PERSONNE TO TRUE
+                 WHEN OTHER
+                    CONTINUE
+              END-EVALUATE
+           END-IF.
+
+       3100-CONTROLER-APPEL.
+           MOVE RACT-AGENT TO L-CODE
+           PERFORM 9000-CONTROLER-UN-AGENT
+           EVALUATE TRUE
+              WHEN L-CODE-FAUX
+                 SET RACT-AGENT-OU-CLE-KO TO TRUE
+              WHEN RACT-INCONNUE-OU-REJETEE
+                 CONTINUE
+              WHEN NOT RACT-RECEVABLE
+              WHEN NOT RACT-DEJA-APPLIQUEE AND NOT RACT-PAS-APPLIQUEE
+                 SET RACT-APPEL-KO TO TRUE
+              WHEN OTHER
+                 MOVE RACT-DEMANDEUR TO L-CODE
+                 PERFORM 9000-CONTROLER-UN-AGENT
+                 IF L-CODE-FAUX
+                    SET RACT-APPEL-KO TO TRUE
+                 END-IF
+           END-EVALUATE.
+
+       4000-CONTROLER-LE-BLOCAGE.
+           EVALUATE TRUE
+              WHEN RACT-BLOCAGE-ACTIF
+                 CONTINUE
+              WHEN RACT-BLOCAGE-LEVE
+              WHEN RACT-BLOCAGE-INCONNU
+                 SET RACT-BLOCAGE-KO TO TRUE
+              WHEN OTHER
+                 SET RACT-APPEL-KO TO TRUE
+           END-EVALUATE.
+
+      *    SIX LETTRES MAJUSCULES OU CHIFFRES, COMME AU SOCLE : AGT001
+      *    ET agt001 NE DOIVENT PAS PASSER POUR DEUX PERSONNES.
+       9000-CONTROLER-UN-AGENT.
+           SET L-CODE-JUSTE TO TRUE
+           PERFORM VARYING L-POSITION FROM 1 BY 1 UNTIL L-POSITION > 6
+              MOVE L-CODE (L-POSITION:1) TO L-CARACTERE
+              IF L-CARACTERE = SPACE
+                 OR (L-CARACTERE IS NOT NUMERIC
+                     AND L-CARACTERE IS NOT ALPHABETIC-UPPER)
+                 SET L-CODE-FAUX TO TRUE
+              END-IF
+           END-PERFORM.
